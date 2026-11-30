@@ -79,8 +79,6 @@ def crop_bg(src, box, name, size):
     im.save(os.path.join(OUT, name + '.png')); print(name, im.size)
 
 
-for nm, pc in zip(['jk_rock', 'jk_scissors', 'jk_paper'], split(matte(P('janken_hands')), 3)):
-    finish(pc, nm, 256, 0.04, True)
 for nm, pc in zip(['mn_bomb', 'mn_flag', 'mn_explosion'], split(matte(P('mines_items')), 3)):
     finish(pc, nm, 160, 0.04, True)
 for nm, pc in zip(['au_crown', 'au_gem', 'au_cup', 'au_necklace', 'au_chest', 'au_cat'], split(matte(P('auction_treasures')), 6)):
@@ -93,3 +91,14 @@ for nm, pc in zip(['pg_paddle_red', 'pg_paddle_blue', 'pg_ball'], split(matte(P(
 crop_bg('paint_floor', (14, 40, 754, 1340), 'pt_floor', (720, 1280))      # 低い壁の内側まで
 for nm, pc in zip(['pt_blue', 'pt_pink', 'pt_bomb'], split(matte(P('paint_chars')), 3)):
     finish(pc, nm, 160, 0.04, True)
+
+
+# ---- 2026-11-30 追加(暗号ブレイカー・宝さがしレーダー・潜水艦ステルス戦) ----
+Image.open(P('radar_sand')).convert('RGB').resize((640, 640), Image.LANCZOS).save(os.path.join(OUT, 'rd_sand.png'))   # 砂浜はそのまま縮めるだけ
+for nm, pc in zip(['rd_shovel', 'rd_hole', 'rd_chest', 'rd_chest_open'], split(matte(P('radar_items')), 4)):
+    finish(pc, nm, 160, 0.04, True)
+for nm, pc, sz in zip(['cd_vault', 'cd_red', 'cd_blue'], split(matte(P('code_items')), 3), [200, 64, 64]):
+    finish(pc, nm, sz, 0.03, True)
+if os.path.exists(P('sub_items')):
+    for nm, pc in zip(['sb_sub', 'sb_torpedo', 'sb_splash'], split(matte(P('sub_items')), 3)):
+        finish(pc, nm, 200, 0.03, nm == 'sb_splash')

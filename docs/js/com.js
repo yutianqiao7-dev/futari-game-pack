@@ -149,24 +149,6 @@ const Com = {
     },
     // 封印のとびら は、COMが古文書を読み上げる形にしているので、やりとりは escape.js の中で完結する
 
-    // --- 心理戦じゃんけん: 前と同じ手は出さない。ダブルはたまに使う ---
-    janken(start, reply, later) {
-      let prev = -1, used = false, picked = null, playerLocked = false, sent = false;
-      const reveal = () => { if (picked && playerLocked && !sent) { sent = true; reply({ t: 'jr', h: picked.h, d: picked.d ? 1 : 0 }); } };
-      const pick = () => {
-        if (picked) return;
-        const ok = [0, 1, 2].filter(h => h !== prev), w = ok.map(h => [1, 1.1, 1.25][h]); let r = Math.random() * w.reduce((a, b) => a + b), h = ok[0];
-        for (let i = 0; i < ok.length; i++) { r -= w[i]; if (r <= 0) { h = ok[i]; break; } }
-        const d = !used && Math.random() < 0.2; if (d) used = true;
-        picked = { h, d }; reply({ t: 'jp' }); reveal();
-      };
-      later(pick, rand(1500, 4000));
-      return m => {
-        if (m.t === 'jp') { playerLocked = true; if (!picked) later(pick, rand(400, 1300)); reveal(); }
-        else if (m.t === 'jr') { prev = picked ? picked.h : -1; picked = null; playerLocked = false; sent = false; later(pick, rand(4600, 8000)); }
-      };
-    },
-
     // --- 地雷原しかけ合い: 数字から危ないマスをよけて掘り、ほどほどで得点にする ---
     mines(start, reply, later) {
       const N = 6, C = N * N, MINES = 7, GOAL = 15;
@@ -286,6 +268,120 @@ const Com = {
         let dash = 0; const od = Math.hypot(ox - x, oy - y);
         if (od < 90 && m.f[4] <= 0 && Math.random() < 0.08) { vx = (ox - x) / od; vy = (oy - y) / od; dash = 1; }
         reply({ t: 'tm', x: +(-vx).toFixed(2), y: +(-vy).toFixed(2), d: dash });
+      };
+    },
+
+    // --- 暗号ブレイカー: 最近3回の結果に合う暗号から えらぶ(全部の結果を使うと強すぎるので、少し手かげん) ---
+    code(start, reply, later) {
+      const all = []; for (let a = 0; a < 10; a++) for (let b = 0; b < 10; b++) for (let c = 0; c < 10; c++) for (let d = 0; d < 10; d++) { const s = '' + a + b + c + d; if (new Set(s).size === 4) all.push(s); }
+      const judge = (sec, g) => { let h = 0, b = 0; for (let i = 0; i < 4; i++) { if (g[i] === sec[i]) h++; else if (sec.includes(g[i])) b++; } return { h, b }; };
+      const secret = all[Math.floor(Math.random() * all.length)], hist = [], comFirst = !!start.flip;
+      let gC = 0, gP = 0, solvedC = false, solvedP = false, ready = [false, false], over = false, sentS = false;
+      function guess() {
+        if (over) return;
+        const use = hist.slice(-3), tried = new Set(hist.map(x => x.g));
+        let pool = all.filter(s => !tried.has(s) && use.every(x => { const r = judge(s, x.g); return r.h === x.h && r.b === x.b; }));
+        if (!pool.length) pool = all.filter(s => !tried.has(s));
+        const g = pool[Math.floor(Math.random() * pool.length)]; gC++; hist.push({ g, h: -1, b: -1 }); reply({ t: 'cg', g });
+      }
+      function next() {
+        if (gC === gP && (solvedC || solvedP || gC >= 12)) { over = true; return; }
+        if (gP > gC || (gC === gP && comFirst)) later(guess, rand(2600, 4200));
+      }
+      later(() => { ready[0] = true; reply({ t: 'cr' }); if (ready[1] && comFirst) later(guess, 2200); }, rand(1500, 3000));
+      return m => {
+        if (m.t === 'cr') { ready[1] = true; if (ready[0] && comFirst) later(guess, 2200); }
+        else if (m.t === 'ca') { const x = hist[hist.length - 1]; x.h = m.h; x.b = m.b; if (m.h === 4) solvedC = true; next(); }
+        else if (m.t === 'cg') { const r = judge(secret, m.g); gP++; if (r.h === 4) solvedP = true; reply({ t: 'ca', g: m.g, h: r.h, b: r.b }); next(); }
+        else if (m.t === 'cs') { over = true; if (!sentS) { sentS = true; reply({ t: 'cs', s: secret }); } }
+      };
+    },
+
+    // --- 宝さがしレーダー: 数字の手がかりと合わないマスは掘らない。歩数がぴったり合うマスを優先 ---
+    radar(start, reply, later) {
+      const N = 7, C = 49, T = 3, comFirst = !!start.flip;
+      const dist = (a, b) => Math.abs(a % N - b % N) + Math.abs(Math.floor(a / N) - Math.floor(b / N));
+      const mine = new Set(shuffle([...Array(C).keys()]).slice(0, T)), found = new Set(), dug = new Map();
+      let got = [0, 0], ready = [false, false], over = false, sentF = false;
+      function dig() {
+        if (over) return;
+        const clues = [...dug].filter(([, d]) => d >= 0);
+        let best = [], bs = -1e9;
+        for (let c = 0; c < C; c++) {
+          if (dug.has(c)) continue; let s = Math.random() * 2.6, ok = true;   // ゆらぎを大きめにして少し手かげん
+          for (const [i, d] of clues) { const k = dist(c, i); if (k < d) { ok = false; break; } if (k === d) s += 3; }
+          if (!ok) s -= 100;
+          if (s > bs) { bs = s; best = [c]; }
+        }
+        reply({ t: 'rd', i: best[0] });
+      }
+      const sendF = () => { if (!sentF) { sentF = true; reply({ t: 'rf', m: [...mine] }); } };
+      later(() => { ready[0] = true; reply({ t: 'rr' }); if (ready[1] && comFirst) later(dig, 2200); }, rand(1500, 3000));
+      return m => {
+        if (m.t === 'rr') { ready[1] = true; if (ready[0] && comFirst) later(dig, 2200); }
+        else if (m.t === 'rx') { dug.set(m.i, m.d); if (m.d === -1) { got[0]++; if (m.all) over = true; else later(dig, rand(2400, 3400)); } }
+        else if (m.t === 'rd') {
+          const hit = mine.has(m.i) && !found.has(m.i); let d = -1;
+          if (hit) { found.add(m.i); got[1]++; } else { d = 99; mine.forEach(t => { if (!found.has(t)) d = Math.min(d, dist(m.i, t)); }); }
+          reply({ t: 'rx', i: m.i, d, all: got[1] >= T ? 1 : 0 });
+          if (got[1] >= T) over = true; else if (!hit) later(dig, rand(2600, 3800));
+        }
+        else if (m.t === 'rf') { over = true; sendF(); }
+      };
+    },
+
+    // --- 潜水艦ステルス戦: 相手がいそうなマスを手がかりでしぼりこみ、ねらわれたら にげる ---
+    sub(start, reply, later) {
+      const N = 6, C = 36, comFirst = !!start.flip, D = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] };
+      const xy = i => [i % N, Math.floor(i / N)], ok = (x, y) => x >= 0 && y >= 0 && x < N && y < N;
+      const quad = i => { const [x, y] = xy(i); return (y < 3 ? 0 : 2) + (x < 3 ? 0 : 1); };
+      const near = (a, b) => { const [ax, ay] = xy(a), [bx, by] = xy(b); return Math.max(Math.abs(ax - bx), Math.abs(ay - by)); };
+      let pos = Math.floor(Math.random() * C), hp = 2, cand = new Array(C).fill(true), cd = 0, danger = 0, lastIn = -1, ready = [false, false], over = false, sentZ = false;
+      function act() {
+        if (over) return;
+        const cs = cand.map((v, i) => v ? i : -1).filter(i => i >= 0);
+        if (danger && Math.random() < 0.8) {           // ねらわれている: 撃たれた所から はなれる向きへにげる
+          let best = null, bd = -1;
+          for (const [d, [dx, dy]] of Object.entries(D)) for (const n of [1, 2]) {
+            const [x, y] = xy(pos), X = x + dx * n, Y = y + dy * n; if (!ok(X, Y)) continue;
+            const s = (lastIn >= 0 ? near(Y * N + X, lastIn) : 0) + Math.random();
+            if (s > bd) { bd = s; best = { d, i: Y * N + X }; }
+          }
+          if (best) { pos = best.i; danger = 0; if (cd > 0) cd--; reply({ t: 'sm', d: best.d }); return; }
+        }
+        if (cd === 0 && cs.length > 8) { reply({ t: 'ss' }); return; }
+        let target = cs[0];
+        if (cs.length <= 3) target = cs[Math.floor(Math.random() * cs.length)];
+        else { let bs = -1; for (const c of cs) { const s = cs.filter(o => near(o, c) <= 1).length + Math.random(); if (s > bs) { bs = s; target = c; } } }
+        const [x, y] = xy(pos), k = Math.random() < 0.5 ? 'col' : 'row';
+        reply({ t: 'sf', i: target, lk: { k, v: k === 'col' ? x : y } });
+      }
+      const sendZ = () => { if (!sentZ) { sentZ = true; reply({ t: 'sz', p: pos }); } };
+      later(() => { ready[0] = true; reply({ t: 'sr' }); if (ready[1] && comFirst) later(act, 2200); }, rand(1500, 2800));
+      return m => {
+        if (m.t === 'sr') { ready[1] = true; if (ready[0] && comFirst) later(act, 2200); }
+        else if (m.t === 'sx') {                       // COM の ぎょらいの結果
+          const i = m.i;
+          for (let c = 0; c < C; c++) { const d = near(c, i); if (m.r === 0 && d <= 1) cand[c] = false; if (m.r === 1 && d !== 1) cand[c] = false; if (m.r === 2 && c !== i) cand[c] = false; }
+          if (!cand.some(Boolean)) cand.fill(true);
+          if (cd > 0) cd--; if (m.hp <= 0) over = true;
+        }
+        else if (m.t === 'sq') { for (let c = 0; c < C; c++) if (quad(c) !== m.q) cand[c] = false; if (!cand.some(Boolean)) cand.fill(true); cd = 3; }
+        else if (m.t === 'sm') {                       // プレイヤーがいどう: 1〜2マス先のどこか
+          const [dx, dy] = D[m.d], nc = new Array(C).fill(false);
+          for (let c = 0; c < C; c++) if (cand[c]) { const [x, y] = xy(c); for (const n of [1, 2]) if (ok(x + dx * n, y + dy * n)) nc[(y + dy * n) * N + x + dx * n] = true; }
+          cand = nc.some(Boolean) ? nc : new Array(C).fill(true); later(act, rand(2200, 3200));
+        }
+        else if (m.t === 'sf') {                       // 撃たれた
+          const d = near(pos, m.i), r = m.i === pos ? 2 : d <= 1 ? 1 : 0; if (r === 2) hp--;
+          reply({ t: 'sx', i: m.i, r, hp });
+          for (let c = 0; c < C; c++) { const [x, y] = xy(c); if ((m.lk.k === 'col' ? x : y) !== m.lk.v) cand[c] = false; }
+          if (!cand.some(Boolean)) cand.fill(true);
+          lastIn = m.i; if (r) danger = 1;
+          if (hp <= 0) over = true; else later(act, rand(2400, 3400));
+        }
+        else if (m.t === 'ss') { reply({ t: 'sq', q: quad(pos) }); danger = 1; lastIn = -1; later(act, rand(2400, 3200)); }
+        else if (m.t === 'sz') { over = true; sendZ(); }
       };
     }
   }
