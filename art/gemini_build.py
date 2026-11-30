@@ -102,3 +102,5 @@ for nm, pc, sz in zip(['cd_vault', 'cd_red', 'cd_blue'], split(matte(P('code_ite
 if os.path.exists(P('sub_items')):
     for nm, pc in zip(['sb_sub', 'sb_torpedo', 'sb_splash'], split(matte(P('sub_items')), 3)):
         finish(pc, nm, 200, 0.03, nm == 'sb_splash')
+for k, pc in enumerate(split(matte(P('sub_rocks')), 3)):
+    finish(pc, 'sb_rock%d' % k, 128, 0.04, True)

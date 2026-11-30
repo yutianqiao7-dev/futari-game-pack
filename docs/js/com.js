@@ -330,57 +330,81 @@ const Com = {
       };
     },
 
-    // --- 潜水艦ステルス戦: 相手がいそうなマスを手がかりでしぼりこみ、ねらわれたら にげる ---
+    // --- 潜水艦ステルス戦: 手がかりで相手のいそうなマスをしぼり、近づいて撃つ。当てられたら「しずかに」で逃げる ---
     sub(start, reply, later) {
-      const N = 6, C = 36, comFirst = !!start.flip, D = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] };
-      const xy = i => [i % N, Math.floor(i / N)], ok = (x, y) => x >= 0 && y >= 0 && x < N && y < N;
-      const quad = i => { const [x, y] = xy(i); return (y < 3 ? 0 : 2) + (x < 3 ? 0 : 1); };
-      const near = (a, b) => { const [ax, ay] = xy(a), [bx, by] = xy(b); return Math.max(Math.abs(ax - bx), Math.abs(ay - by)); };
-      let pos = Math.floor(Math.random() * C), hp = 2, cand = new Array(C).fill(true), cd = 0, danger = 0, lastIn = -1, ready = [false, false], over = false, sentZ = false;
-      function act() {
-        if (over) return;
-        const cs = cand.map((v, i) => v ? i : -1).filter(i => i >= 0);
-        if (danger && Math.random() < 0.8) {           // ねらわれている: 撃たれた所から はなれる向きへにげる
-          let best = null, bd = -1;
-          for (const [d, [dx, dy]] of Object.entries(D)) for (const n of [1, 2]) {
-            const [x, y] = xy(pos), X = x + dx * n, Y = y + dy * n; if (!ok(X, Y)) continue;
-            const s = (lastIn >= 0 ? near(Y * N + X, lastIn) : 0) + Math.random();
-            if (s > bd) { bd = s; best = { d, i: Y * N + X }; }
+      const N = 8, C = 64, RANGE = 3, comFirst = !!start.flip, rocks = new Set(Games.sub.rocks(start.seed));
+      const D = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] };
+      const xy = i => [i % N, Math.floor(i / N)], free = (x, y) => x >= 0 && y >= 0 && x < N && y < N && !rocks.has(y * N + x);
+      const cheb = (a, b) => { const [ax, ay] = xy(a), [bx, by] = xy(b); return Math.max(Math.abs(ax - bx), Math.abs(ay - by)); };
+      const quad = i => { const [x, y] = xy(i); return (y < 4 ? 0 : 2) + (x < 4 ? 0 : 1); };
+      const open = [...Array(C).keys()].filter(i => !rocks.has(i));
+      let pos = open[Math.floor(Math.random() * open.length)], hp = [3, 3], silent = 2, cd = 0, danger = 0, lastIn = -1, ready = [false, false], over = false, sentZ = false, lastShot = -1;
+      let cand = new Set(open);
+      const reset = () => { if (!cand.size) cand = new Set(open); };
+      function shift(k) {                              // プレイヤーのいどうに合わせて、いそうなマスを動かす
+        if (k === 'x') return; const nc = new Set();
+        cand.forEach(c => { const [x, y] = xy(c);
+          for (const [d, [dx, dy]] of Object.entries(D)) {
+            if (k !== 'q' && k !== d) continue;
+            for (let n = 1; n <= (k === 'q' ? 2 : 1); n++) { if (!free(x + dx * n, y + dy * n)) break; nc.add((y + dy * n) * N + x + dx * n); }
+          } });
+        cand = nc; reset();
+      }
+      function moves(n) { const out = []; const [x, y] = xy(pos); for (const [d, [dx, dy]] of Object.entries(D)) for (let k = 1; k <= n; k++) { if (!free(x + dx * k, y + dy * k)) break; out.push({ d, i: (y + dy * k) * N + x + dx * k }); } return out; }
+      function turn() {
+        if (over) return; if (cd > 0) cd--;
+        const cs = [...cand];
+        let mv = 'x';
+        if (danger && silent > 0 && Math.random() < 0.85) {          // 当てられた: しずかに遠くへ
+          let best = null, bs = -1; for (const o of moves(2)) { const s = (lastIn >= 0 ? cheb(o.i, lastIn) : 0) + Math.random(); if (s > bs) { bs = s; best = o; } }
+          if (best) { pos = best.i; silent--; mv = 'q'; }
+        } else {
+          const cx = cs.reduce((a, c) => a + xy(c)[0], 0) / cs.length, cy = cs.reduce((a, c) => a + xy(c)[1], 0) / cs.length;
+          const nearest = Math.min(...cs.map(c => cheb(c, pos)));
+          if (nearest > RANGE - 1 || Math.random() < 0.4) {          // 近づく(または気まぐれに動く)
+            let best = null, bs = 1e9; for (const o of moves(1)) { const [x, y] = xy(o.i), s = Math.hypot(x - cx, y - cy) + Math.random() * 1.2; if (s < bs) { bs = s; best = o; } }
+            if (best) { pos = best.i; mv = best.d; }
           }
-          if (best) { pos = best.i; danger = 0; if (cd > 0) cd--; reply({ t: 'sm', d: best.d }); return; }
         }
-        if (cd === 0 && cs.length > 8) { reply({ t: 'ss' }); return; }
-        let target = cs[0];
-        if (cs.length <= 3) target = cs[Math.floor(Math.random() * cs.length)];
-        else { let bs = -1; for (const c of cs) { const s = cs.filter(o => near(o, c) <= 1).length + Math.random(); if (s > bs) { bs = s; target = c; } } }
-        const [x, y] = xy(pos), k = Math.random() < 0.5 ? 'col' : 'row';
-        reply({ t: 'sf', i: target, lk: { k, v: k === 'col' ? x : y } });
+        danger = 0;
+        // こうどう: 期待ダメージがいちばん大きいマスをねらう
+        let t = -1, be = 0;
+        for (let i = 0; i < C; i++) {
+          if (rocks.has(i) || i === pos || cheb(i, pos) > RANGE) continue;
+          let e = 0; cs.forEach(c => { e += c === i ? 2 : cheb(c, i) <= 1 ? 1 : 0; }); e /= cs.length;
+          if (cheb(i, pos) <= 1) e -= hp[0] <= 1 ? 9 : 0.8;
+          e += Math.random() * 0.05; if (e > be) { be = e; t = i; }
+        }
+        if (cd === 0 && cs.length > 10 && be < 0.6) { reply({ t: 'st', mv, a: 's' }); return; }
+        if (t >= 0 && be >= 0.2) {
+          const sd = cheb(t, pos) <= 1 ? 1 : 0; hp[0] -= sd; lastShot = t;
+          reply({ t: 'st', mv, a: 'f', i: t, sd, hp: hp[0] }); return;
+        }
+        if (cd === 0) { reply({ t: 'st', mv, a: 's' }); return; }
+        reply({ t: 'st', mv, a: 'n' });
       }
       const sendZ = () => { if (!sentZ) { sentZ = true; reply({ t: 'sz', p: pos }); } };
-      later(() => { ready[0] = true; reply({ t: 'sr' }); if (ready[1] && comFirst) later(act, 2200); }, rand(1500, 2800));
+      later(() => { ready[0] = true; reply({ t: 'sr' }); if (ready[1] && comFirst) later(turn, 2200); }, rand(1500, 2800));
       return m => {
-        if (m.t === 'sr') { ready[1] = true; if (ready[0] && comFirst) later(act, 2200); }
+        if (m.t === 'sr') { ready[1] = true; if (ready[0] && comFirst) later(turn, 2200); }
         else if (m.t === 'sx') {                       // COM の ぎょらいの結果
-          const i = m.i;
-          for (let c = 0; c < C; c++) { const d = near(c, i); if (m.r === 0 && d <= 1) cand[c] = false; if (m.r === 1 && d !== 1) cand[c] = false; if (m.r === 2 && c !== i) cand[c] = false; }
-          if (!cand.some(Boolean)) cand.fill(true);
-          if (cd > 0) cd--; if (m.hp <= 0) over = true;
+          const i = m.i, nc = new Set();
+          cand.forEach(c => { const d = cheb(c, i); if ((m.d === 2 && c === i) || (m.d === 1 && d === 1) || (m.d === 0 && d > 1)) nc.add(c); });
+          cand = nc; reset(); hp[1] = m.hp; if (hp[0] <= 0 || hp[1] <= 0) over = true;
         }
-        else if (m.t === 'sq') { for (let c = 0; c < C; c++) if (quad(c) !== m.q) cand[c] = false; if (!cand.some(Boolean)) cand.fill(true); cd = 3; }
-        else if (m.t === 'sm') {                       // プレイヤーがいどう: 1〜2マス先のどこか
-          const [dx, dy] = D[m.d], nc = new Array(C).fill(false);
-          for (let c = 0; c < C; c++) if (cand[c]) { const [x, y] = xy(c); for (const n of [1, 2]) if (ok(x + dx * n, y + dy * n)) nc[(y + dy * n) * N + x + dx * n] = true; }
-          cand = nc.some(Boolean) ? nc : new Array(C).fill(true); later(act, rand(2200, 3200));
+        else if (m.t === 'sq') { cand = new Set([...cand].filter(c => quad(c) === m.q)); reset(); cd = 3; }
+        else if (m.t === 'st') {                       // プレイヤーのターン
+          shift(m.mv);
+          if (m.a === 'f') {
+            const d = m.i === pos ? 2 : cheb(m.i, pos) <= 1 ? 1 : 0; hp[0] = Math.max(0, hp[0] - d); hp[1] = m.hp;
+            reply({ t: 'sx', i: m.i, d, hp: hp[0] });
+            cand = new Set([...cand].filter(c => cheb(c, m.i) <= RANGE)); reset();
+            if (m.sd) { const nc = new Set([...cand].filter(c => cheb(c, m.i) <= 1)); if (nc.size) cand = nc; }
+            if (d) { danger = 1; lastIn = m.i; }
+          } else if (m.a === 's') { reply({ t: 'sq', q: quad(pos) }); if (Math.random() < 0.5) { danger = 1; lastIn = -1; } }
+          if (hp[0] <= 0 || hp[1] <= 0) { over = true; return; }
+          later(turn, rand(2400, 3400));
         }
-        else if (m.t === 'sf') {                       // 撃たれた
-          const d = near(pos, m.i), r = m.i === pos ? 2 : d <= 1 ? 1 : 0; if (r === 2) hp--;
-          reply({ t: 'sx', i: m.i, r, hp });
-          for (let c = 0; c < C; c++) { const [x, y] = xy(c); if ((m.lk.k === 'col' ? x : y) !== m.lk.v) cand[c] = false; }
-          if (!cand.some(Boolean)) cand.fill(true);
-          lastIn = m.i; if (r) danger = 1;
-          if (hp <= 0) over = true; else later(act, rand(2400, 3400));
-        }
-        else if (m.t === 'ss') { reply({ t: 'sq', q: quad(pos) }); danger = 1; lastIn = -1; later(act, rand(2400, 3200)); }
         else if (m.t === 'sz') { over = true; sendZ(); }
       };
     }
