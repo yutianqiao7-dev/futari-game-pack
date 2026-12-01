@@ -108,8 +108,11 @@ for k, pc in enumerate(split(matte(P('sub_rocks')), 3)):
 # ---- 2026-12-01 追加(かべ迷路バトル・うそつきダイス・かくれ兵団) ----
 for k, pc in enumerate(split(matte(P('dice_faces')), 6)):
     finish(pc, 'dc_%d' % (k + 1), 128, 0.03, True)
-finish(split(matte(P('army_pieces')), 8, 5)[7], 'ar_back', 128, 0.03, True)    # 古い8まいの絵は うら面だけ使う
-for nm, pc in zip(['H', 'B', 'L', 'F'], split(matte(P('army_pieces3')), 4, 5)):    # 三すくみの駒(騎馬・弓・槍)と本陣の旗
+_old = split(matte(P('army_pieces')), 8, 5)    # 古い8まいの絵は 王(かんむり)と うら面だけ使う
+finish(_old[0], 'ar_K', 128, 0.03, True)
+finish(_old[7], 'ar_back', 128, 0.03, True)
+for nm, pc in zip(['H', 'B', 'L', None], split(matte(P('army_pieces3')), 4, 5)):    # 三すくみの駒(騎馬・弓・槍)。旗は使わない
+    if not nm: continue
     finish(pc, 'ar_' + nm, 128, 0.03, True)
 Image.open(P('army_field')).convert('RGB').resize((600, 720), Image.LANCZOS).save(os.path.join(OUT, 'ar_field.png'))
 Image.open(P('maze_floor')).convert('RGB').resize((640, 640), Image.LANCZOS).save(os.path.join(OUT, 'mz_floor.png'))
