@@ -1,52 +1,60 @@
 'use strict';
-// ===== かくれ兵団: 相手の駒は 何の駒か見えない。ぶつかると、2台のスマホが審判になって「勝ち・負け・相打ち」だけを知らせる。
-//   強さ: 将軍6 > 隊長5 > 剣士4 > 兵士2 > 忍者1 > 王0。忍者は 将軍を攻めると勝つ。罠に入った駒は負け(兵士だけは罠を外せる)。
-//   相手の王をとったら勝ち =====
+// ===== かくれ兵団: 駒は 騎馬・弓・槍 の3しゅるい(三すくみ)。相手の駒は 何の駒か見えない。
+//   騎馬は弓に勝つ / 弓は槍に勝つ / 槍は騎馬に勝つ / 同じなら相打ち。
+//   ぶつかると 勝ち負けだけ知らされるが、生きのこった駒は 相手に正体がばれる。
+//   相手の本陣(旗のマス)に駒が入るか、相手の駒をぜんぶ たおしたら勝ち =====
 Games.army = {
-  W: 5, H: 6, SET: ['K', 'G', 'C', 'S', 'S', 'P', 'N', 'T'],
-  PW: { G: 6, C: 5, S: 4, P: 2, N: 1, K: 0 },
-  NAME: { K: '王', G: '将軍', C: '隊長', S: '剣士', P: '兵士', N: '忍者', T: '罠' },
+  W: 5, H: 6, SET: ['H', 'H', 'H', 'B', 'B', 'B', 'L', 'L', 'L'],
+  CAMP: 27,                                   // 自分の本陣(下の列のまん中)。相手の本陣は 2
+  NAME: { H: '騎馬', B: '弓', L: '槍' },
+  WIN: { H: 'B', B: 'L', L: 'H' },            // 左が右に勝つ
   fight(a, d) {        // 攻めた側から見た結果: 'a' 攻めた側の勝ち / 'd' 守った側の勝ち / 'b' 相打ち
-    const A = Games.army;
-    if (d === 'T') return a === 'P' ? 'a' : 'd';
-    if (a === 'N' && d === 'G') return 'a';
-    const pa = A.PW[a], pd = A.PW[d]; return pa > pd ? 'a' : pa < pd ? 'd' : 'b';
+    const A = Games.army; return a === d ? 'b' : A.WIN[a] === d ? 'a' : 'd';
+  },
+  guess(a, res) {      // 攻めた駒と結果から、守った駒が何だったか
+    const A = Games.army; if (res === 'b') return a; if (res === 'a') return A.WIN[a];
+    return Object.keys(A.WIN).find(k => A.WIN[k] === a);
   },
   start(env) {
     const A = Games.army, W = A.W, H = A.H, C = W * H, myFirst = (env.slot === 0) !== env.flip, MAXT = 120;
-    const MEMO = ['', '将', '隊', '剣', '兵', '忍', '罠', '王', '?'];
+    const MY_CAMP = A.CAMP, OP_CAMP = C - 1 - A.CAMP;
+    const MEMO = ['', '騎', '弓', '槍', '?'];
     const flip = i => C - 1 - i, xy = i => [i % W, Math.floor(i / W)];
     const nbrs = i => { const [x, y] = xy(i), o = []; if (x > 0) o.push(i - 1); if (x < W - 1) o.push(i + 1); if (y > 0) o.push(i - W); if (y < H - 1) o.push(i + W); return o; };
     env.root.innerHTML = `<div class="ar">
       <div class="ar-status"></div>
       <div class="ar-info"><span class="op"></span><span class="mid"></span><span class="me"></span></div>
-      <div class="ar-stage"><div class="ar-field"></div><div class="ar-grid">${[...Array(C).keys()].map(i => `<i class="ar-c" data-i="${i}"></i>`).join('')}</div></div>
+      <div class="ar-stage"><div class="ar-field"></div><div class="ar-grid">${[...Array(C).keys()].map(i => `<i class="ar-c${i === MY_CAMP ? ' camp mine-camp' : i === OP_CAMP ? ' camp op-camp' : ''}" data-i="${i}"></i>`).join('')}</div></div>
       <div class="ar-foot"></div>
-      <p class="ar-rule">強さ 将軍6 &gt; 隊長5 &gt; 剣士4 &gt; 兵士2 &gt; 忍者1 &gt; 王0 ・ 忍者は将軍を攻めると勝つ ・ 罠は兵士だけ外せる ・ 同じ強さは相打ち</p>
+      <p class="ar-rule"><b class="h">騎馬</b> は <b class="b">弓</b> に勝つ ・ <b class="b">弓</b> は <b class="l">槍</b> に勝つ ・ <b class="l">槍</b> は <b class="h">騎馬</b> に勝つ ・ 同じなら相打ち<br>生きのこった駒は 正体がばれる ・ 相手の本陣(旗)に入るか、ぜんぶ たおせば勝ち</p>
     </div>`;
     const R = env.root, statusEl = $('.ar-status', R), grid = $('.ar-grid', R), foot = $('.ar-foot', R);
     const setStatus = (t, cls) => { statusEl.textContent = t; statusEl.className = 'ar-status ' + (cls || ''); };
 
-    const B = new Array(C).fill(null);   // {o:0 自分 / 1 相手, k:駒(自分だけ), memo, moved}
-    shuffle([...Array(10).keys()].map(k => 20 + k)).slice(0, 8).forEach((i, n) => { B[i] = { o: 0, k: A.SET[n] }; });
+    const B = new Array(C).fill(null);   // {o:0 自分 / 1 相手, k:駒(相手の駒は ばれたら入る), memo, seen:自分の駒が相手にばれた}
+    function randomSet() { for (let i = 20; i < 30; i++) B[i] = null; const ks = shuffle(A.SET.slice()); shuffle([...Array(10).keys()].map(k => 20 + k)).slice(0, ks.length).forEach((i, n) => { B[i] = { o: 0, k: ks[n] }; }); }
+    randomSet();
     let phase = 'set', myReady = false, oppCells = null, turn = '', sel = -1, memoOn = false, pending = false, over = false, moves = 0;
-    const lost = [0, 0];
+    const deadOp = { H: 0, B: 0, L: 0 };
 
     function paint() {
       grid.querySelectorAll('.ar-c').forEach(c => {
-        const i = +c.dataset.i, p = B[i]; let cls = 'ar-c', h = '';
+        const i = +c.dataset.i, p = B[i]; let cls = 'ar-c' + (i === MY_CAMP ? ' camp mine-camp' : i === OP_CAMP ? ' camp op-camp' : ''), h = '';
+        if (i === MY_CAMP || i === OP_CAMP) h = `<img class="flag" src="${Img.url('ar_F')}" alt="">`;
         if (phase === 'set' && i >= 20 && !myReady) cls += ' zone';
-        if (p && p.o === 0) { h = `<img src="${Img.url('ar_' + p.k)}" alt=""><b>${A.NAME[p.k]}</b>`; cls += ' mine'; }
-        if (p && p.o === 1) { h = `<img src="${Img.url(p.k ? 'ar_' + p.k : 'ar_back')}" alt="">` + (p.memo ? `<em>${p.memo}</em>` : '') + (p.k ? `<b class="rv">${A.NAME[p.k]}</b>` : ''); cls += ' enemy'; }
+        if (p && p.o === 0) { h += `<img src="${Img.url('ar_' + p.k)}" alt=""><b>${A.NAME[p.k]}</b>` + (p.seen && phase === 'play' ? '<u title="相手にばれている">👁</u>' : ''); cls += ' mine k' + p.k; }
+        if (p && p.o === 1) { h += `<img src="${Img.url(p.k ? 'ar_' + p.k : 'ar_back')}" alt="">` + (p.memo && !p.k ? `<em>${p.memo}</em>` : '') + (p.k ? `<s></s><b class="rv">${A.NAME[p.k]}</b>` : ''); cls += ' enemy' + (p.k ? ' known' : ''); }
         if (i === sel) cls += ' sel';
         if (sel >= 0 && targets(sel).includes(i)) cls += B[i] ? ' atk' : ' can';
         c.className = cls; c.innerHTML = h;
       });
-      const mineN = B.filter(p => p && p.o === 0).length, oppN = B.filter(p => p && p.o === 1).length;
-      $('.ar-info .op', R).textContent = `あいて ${oppN}こ`; $('.ar-info .me', R).textContent = `じぶん ${mineN}こ`;
+      const mine = B.filter(p => p && p.o === 0), oppN = B.filter(p => p && p.o === 1).length;
+      const left = k => 3 - deadOp[k];
+      $('.ar-info .op', R).innerHTML = phase === 'play' ? `あいて <span class="h">騎${left('H')}</span> <span class="b">弓${left('B')}</span> <span class="l">槍${left('L')}</span>` : `あいて ${oppN}こ`;
+      $('.ar-info .me', R).innerHTML = `じぶん <span class="h">騎${mine.filter(p => p.k === 'H').length}</span> <span class="b">弓${mine.filter(p => p.k === 'B').length}</span> <span class="l">槍${mine.filter(p => p.k === 'L').length}</span>`;
       $('.ar-info .mid', R).textContent = phase === 'play' ? `${moves} / ${MAXT}手` : '';
     }
-    const movable = i => B[i] && B[i].o === 0 && B[i].k !== 'T';
+    const movable = i => B[i] && B[i].o === 0;
     function targets(i) { if (!movable(i)) return []; return nbrs(i).filter(j => !B[j] || B[j].o === 1); }
     function setFoot() {
       if (phase === 'set') {
@@ -55,7 +63,7 @@ Games.army = {
     }
     foot.addEventListener('click', e => {
       const a = e.target.dataset && e.target.dataset.a; if (!a) return;
-      if (a === 'rand' && !myReady) { const ks = shuffle(A.SET.slice()); let n = 0; for (let i = 20; i < 30; i++) B[i] = null; shuffle([...Array(10).keys()].map(k => 20 + k)).slice(0, 8).forEach(i => { B[i] = { o: 0, k: ks[n++] }; }); sel = -1; Snd.play('card'); }
+      if (a === 'rand' && !myReady) { randomSet(); sel = -1; Snd.play('card'); }
       else if (a === 'ok' && !myReady) { myReady = true; sel = -1; Snd.play('ok'); env.send({ t: 'aq', c: B.map((p, i) => p ? i : -1).filter(i => i >= 0) }); tryStart(); }
       else if (a === 'memo') { memoOn = !memoOn; sel = -1; Snd.play('tap'); }
       paint(); setFoot();
@@ -71,7 +79,7 @@ Games.army = {
       if (memoOn) { if (p && p.o === 1 && !p.k) { p.memo = MEMO[(MEMO.indexOf(p.memo || '') + 1) % MEMO.length]; Snd.play('key'); paint(); } return; }
       if (turn !== 'me' || pending || over) return;
       if (sel >= 0 && targets(sel).includes(i)) { act(sel, i); return; }
-      if (movable(i)) { sel = i === sel ? -1 : i; Snd.play('select'); } else if (p && p.o === 0) { Snd.play('error'); UI.toast('罠は動かせない'); } else sel = -1;
+      if (movable(i)) { sel = i === sel ? -1 : i; Snd.play('select'); } else sel = -1;
       paint();
     });
 
@@ -92,15 +100,21 @@ Games.army = {
     }
     function act(f, t) {
       sel = -1; moves++;
-      if (!B[t]) { B[t] = B[f]; B[f] = null; Snd.play('place'); setTurn('op'); env.send({ t: 'am', f, to: t }); return; }   // 交代はすぐに(相手の返事が先に来ても上書きしない)
+      if (!B[t]) {
+        B[t] = B[f]; B[f] = null; Snd.play('place');
+        if (t === OP_CAMP) { env.send({ t: 'am', f, to: t }); paint(); return finish('win', 'あいての本陣に 入った!'); }
+        setTurn('op'); env.send({ t: 'am', f, to: t }); return;   // 交代はすぐに(相手の返事が先に来ても上書きしない)
+      }
       pending = true; Snd.play('clash'); setStatus(`${A.NAME[B[f].k]}で こうげき!`, 'hot'); env.send({ t: 'am', f, to: t, r: B[f].k }); paint();
     }
-    // 戦いの結果を盤にのせる(攻めた駒 f → 守った駒 t)
+    // 戦いの結果を盤にのせる(攻めた駒 f → 守った駒 t)。両方の駒の正体は ここではもう分かっている
     function apply(f, t, res) {
       const att = B[f], def = B[t];
-      if (res === 'a') { B[t] = att; B[f] = null; lost[def.o]++; }
-      else if (res === 'd') { B[f] = null; lost[att.o]++; }
-      else { B[f] = null; B[t] = null; lost[att.o]++; lost[def.o]++; }
+      const die = p => { if (p.o === 1) deadOp[p.k]++; };
+      if (res === 'a') { B[t] = att; B[f] = null; die(def); }
+      else if (res === 'd') { B[f] = null; die(att); }
+      else { B[f] = null; B[t] = null; die(att); die(def); }
+      const s = B[t]; if (s) { if (s.o === 0) s.seen = 1; else s.memo = ''; }
       const p = FX.at(grid.querySelector(`.ar-c[data-i="${t}"]`)); FX.burst(p.x, p.y, { count: 26, speed: 300, colors: ['#fff', '#ffd166', '#ff7b00'] }); FX.shake(grid);
     }
     function finish(kind, why) {
@@ -113,12 +127,17 @@ Games.army = {
       const a = B.filter(p => p && p.o === 0).length, b = B.filter(p => p && p.o === 1).length;
       finish(a > b ? 'win' : a < b ? 'lose' : 'draw', `${MAXT}手で時間切れ(のこり ${a}こ 対 ${b}こ)`);
     }
-    function kingCheck(myKingDead, oppKingDead) {
-      if (myKingDead && oppKingDead) { finish('draw', 'おたがいの王が たおれた'); return true; }
-      if (oppKingDead) { finish('win', 'あいての王を とった!'); return true; }
-      if (myKingDead) { finish('lose', '王を とられた…'); return true; }
+    // 戦いのあとの勝ち負け: 本陣 → 全滅 の順
+    function endCheck(t, attackerMine, res) {
+      if (res === 'a' && t === OP_CAMP && attackerMine) { finish('win', 'あいての本陣に 入った!'); return true; }
+      if (res === 'a' && t === MY_CAMP && !attackerMine) { finish('lose', '本陣に 入られた…'); return true; }
+      const a = B.filter(p => p && p.o === 0).length, b = B.filter(p => p && p.o === 1).length;
+      if (!a && !b) { finish('draw', 'おたがい全滅'); return true; }
+      if (!b) { finish('win', 'あいての駒を ぜんぶ たおした!'); return true; }
+      if (!a) { finish('lose', '駒が ぜんぶ やられた…'); return true; }
       return false;
     }
+    const vs = (x, y) => `${A.NAME[x]} 対 ${A.NAME[y]}`;
 
     paint(); setFoot(); setStatus('駒をならべよう(下の2列)', 'hot');
     return {
@@ -126,18 +145,22 @@ Games.army = {
         if (m.t === 'aq') { oppCells = m.c; if (myReady) tryStart(); else UI.toast('あいては じゅんびOK'); }
         else if (m.t === 'am') {                   // 相手が動いた / 攻めてきた
           const f = flip(m.f), t = flip(m.to); moves++;
-          if (!B[t]) { B[t] = B[f]; B[f] = null; B[t].moved = 1; Snd.play('place'); setStatus('あいてが駒を動かした'); paint(); setTurn('me'); return; }
-          const mineK = B[t].k, res = A.fight(m.r, mineK), myKing = mineK === 'K' && res !== 'd', theirKing = m.r === 'K' && res !== 'a';
-          env.send({ t: 'ar', f: m.f, to: m.to, res, mk: theirKing ? 1 : 0, ok: myKing ? 1 : 0 });
-          B[f].moved = 1; apply(f, t, res); Snd.play(res === 'd' ? 'super' : 'dmg');
-          setStatus(`あいてが あなたの${A.NAME[mineK]}を攻めた → ${res === 'a' ? 'やられた…' : res === 'd' ? 'まもりきった!' : '相打ち'}`, res === 'd' ? 'good' : 'bad');
-          paint(); if (!kingCheck(myKing, theirKing)) env.later(() => setTurn('me'), 1200);
+          if (!B[t]) {
+            B[t] = B[f]; B[f] = null; Snd.play('place'); paint();
+            if (t === MY_CAMP) return finish('lose', '本陣に 入られた…');
+            setStatus('あいてが駒を動かした'); setTurn('me'); return;
+          }
+          const mineK = B[t].k, res = A.fight(m.r, mineK);
+          env.send({ t: 'ar', f: m.f, to: m.to, res });
+          B[f].k = m.r; apply(f, t, res); Snd.play(res === 'd' ? 'super' : 'dmg');
+          setStatus(`攻められた! ${vs(m.r, mineK)} → ${res === 'a' ? 'やられた…' : res === 'd' ? 'まもりきった!' : '相打ち'}`, res === 'd' ? 'good' : res === 'a' ? 'bad' : '');
+          paint(); if (!endCheck(t, false, res)) env.later(() => setTurn('me'), 1200);
         }
         else if (m.t === 'ar') {                   // 自分の こうげきの結果
-          const f = m.f, t = m.to, name = A.NAME[B[f].k];
-          apply(f, t, m.res); Snd.play(m.res === 'a' ? 'super' : 'dmg');
-          setStatus(`${name}の こうげき → ${m.res === 'a' ? '勝った!' : m.res === 'd' ? '負けた…' : '相打ち'}`, m.res === 'a' ? 'good' : m.res === 'd' ? 'bad' : '');
-          turn = 'op'; paint(); if (!kingCheck(!!m.mk, !!m.ok)) env.later(() => { if (turn === 'op' && !over) setStatus('あいての番…'); }, 1400);
+          const f = m.f, t = m.to, k = B[f].k, dk = A.guess(k, m.res);
+          B[t].k = dk; apply(f, t, m.res); Snd.play(m.res === 'a' ? 'super' : 'dmg');
+          setStatus(`${vs(k, dk)} → ${m.res === 'a' ? '勝った!' : m.res === 'd' ? '負けた…' : '相打ち'}`, m.res === 'a' ? 'good' : m.res === 'd' ? 'bad' : '');
+          turn = 'op'; paint(); if (!endCheck(t, true, m.res)) env.later(() => { if (turn === 'op' && !over) setStatus('あいての番…'); }, 1400);
         }
         else if (m.t === 'ag') finish('win', 'あいては動かせる駒がなくなった');
         else if (m.t === 'az') { m.b.forEach(([i, k]) => { const j = flip(i); if (B[j] && B[j].o === 1) B[j].k = k; }); paint(); }

@@ -100,5 +100,5 @@ total += icon('radar', [('rd_hole', 96, (56, 108), 0), ('rd_chest_open', 104, (1
 total += icon('sub', [('sb_splash', 80, (118, 46), 0), ('sb_sub', 150, (78, 96), -24), ('sb_torpedo', 70, (110, 40), -24)])
 total += icon('maze', [(maze_icon(), 140, (80, 80), 0), ('pt_blue', 64, (52, 108), 0)])
 total += icon('dice', [('dc_5', 74, (54, 60), -14), ('dc_1', 74, (108, 54), 12), ('dc_6', 80, (82, 110), 4)])
-total += icon('army', [('ar_back', 78, (112, 50), 0), ('ar_G', 84, (56, 64), 0), ('ar_K', 80, (96, 112), 0)])
+total += icon('army', [('ar_back', 78, (112, 50), 0), ('ar_H', 84, (56, 64), 0), ('ar_L', 80, (96, 112), 0)])
 print('webp total %.0f KB in %s' % (total / 1024, DST))

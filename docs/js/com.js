@@ -479,50 +479,65 @@ const Com = {
       return onMsg;
     },
 
-    // --- かくれ兵団: 強い駒で前に出て、相手の駒を攻める。王はなるべく動かさない ---
+    // --- かくれ兵団: 正体がばれた相手の駒には 勝てる駒をぶつけ、負ける駒は にがす。すきがあれば本陣をねらう ---
     army(start, reply, later) {
       const A = Games.army, W = A.W, H = A.H, C = W * H, comFirst = !!start.flip, flip = i => C - 1 - i;
+      const MY = A.CAMP, OP = C - 1 - A.CAMP;
       const nb = i => { const x = i % W, y = Math.floor(i / W), o = []; if (x > 0) o.push(i - 1); if (x < W - 1) o.push(i + 1); if (y > 0) o.push(i - W); if (y < H - 1) o.push(i + W); return o; };
+      const dist = (a, b) => Math.abs(a % W - b % W) + Math.abs(Math.floor(a / W) - Math.floor(b / W));
       const B = new Array(C).fill(null);
-      // 王はうしろの列、罠は王のとなりに置きやすく
-      const back = shuffle([25, 26, 27, 28, 29]), kp = back[0]; B[kp] = { o: 0, k: 'K' };
-      const rest = shuffle([...Array(10).keys()].map(k => 20 + k).filter(i => i !== kp));
-      const tp = nb(kp).filter(i => i >= 20)[0]; B[tp] = { o: 0, k: 'T' };
-      let ks = shuffle(['G', 'C', 'S', 'S', 'P', 'N']); rest.filter(i => i !== tp).slice(0, 6).forEach(i => { B[i] = { o: 0, k: ks.pop() }; });
+      const ks = shuffle(A.SET.slice()); shuffle([...Array(10).keys()].map(k => 20 + k)).slice(0, ks.length).forEach((i, n) => { B[i] = { o: 0, k: ks[n] }; });
       let ready = [false, false], over = false, pend = null, moves = 0;
+      const enemies = () => B.map((q, k) => q && q.o === 1 ? k : -1).filter(k => k >= 0);
       function go() {
         if (over) return; if (moves >= 120) { over = true; return; }
-        const opts = [];
-        B.forEach((p, i) => { if (!p || p.o !== 0 || p.k === 'T') return;
+        const opts = [], en = enemies(), danger = en.some(k => dist(k, MY) <= 2);
+        B.forEach((p, i) => { if (!p || p.o !== 0) return;
+          const threatNow = nb(i).some(k => B[k] && B[k].o === 1 && B[k].k && A.fight(B[k].k, p.k) === 'a');
           nb(i).forEach(j => { const q = B[j]; if (q && q.o === 0) return;
-            let s = Math.random() * 1.5;
-            if (q) { s += { G: 5, C: 4, S: 3, P: q.moved ? 0.5 : 2.5, N: 1, K: -6 }[p.k]; }
-            else {
-              const near = c => Math.min(99, ...B.map((q, k) => q && q.o === 1 ? Math.abs(k % W - c % W) + Math.abs(Math.floor(k / W) - Math.floor(c / W)) : 99));
-              s += (j < i ? 0.8 : j > i ? -0.6 : 0) + (near(i) - near(j)) * 1.4 + ({ K: -4, N: -0.5 }[p.k] || 0);   // 敵に近づく
+            let s = Math.random() * 1.2;
+            if (q) {
+              if (q.k) { const r = A.fight(p.k, q.k); s += r === 'a' ? 9 + (j === OP ? 30 : 0) : r === 'd' ? -9 : 1.5 + (dist(j, MY) <= 2 ? 4 : 0); }
+              else s += 1.2 + (j === OP ? 3 : 0) + (p.seen ? 0.8 : 0) + (dist(j, MY) <= 2 ? 3 : 0);
+            } else {
+              if (j === OP) s += 100;
+              s += (dist(i, OP) - dist(j, OP)) * 1.0;
+              nb(j).forEach(k => { const e = B[k]; if (!e || e.o !== 1 || k === i) return;
+                if (e.k) { const r = A.fight(e.k, p.k); s += r === 'a' ? -6 : r === 'd' ? 2 : 0; } else if (p.seen) s -= 1.5; });
+              if (threatNow) s += 5;
+              if (danger && j === MY) s += 7;
+              if (danger && i === MY) s -= 4;
             }
             opts.push({ f: i, t: j, s }); }); });
         if (!opts.length) { reply({ t: 'ag' }); over = true; return; }
         opts.sort((a, b) => b.s - a.s); const o = opts[0]; moves++;
-        if (!B[o.t]) { B[o.t] = B[o.f]; B[o.f] = null; reply({ t: 'am', f: o.f, to: o.t }); }
+        if (!B[o.t]) { B[o.t] = B[o.f]; B[o.f] = null; reply({ t: 'am', f: o.f, to: o.t }); if (o.t === OP) over = true; }
         else { pend = o; reply({ t: 'am', f: o.f, to: o.t, r: B[o.f].k }); }
       }
-      function apply(f, t, res) { if (res === 'a') { B[t] = B[f]; B[f] = null; } else if (res === 'd') B[f] = null; else { B[f] = null; B[t] = null; } }
+      function apply(f, t, res) {
+        if (res === 'a') { B[t] = B[f]; B[f] = null; } else if (res === 'd') B[f] = null; else { B[f] = null; B[t] = null; }
+        if (B[t] && B[t].o === 0) B[t].seen = 1;
+        const a = B.some(p => p && p.o === 0), b = B.some(p => p && p.o === 1);
+        if (!a || !b) over = true;
+      }
       later(() => { ready[0] = true; reply({ t: 'aq', c: B.map((p, i) => p && p.o === 0 ? i : -1).filter(i => i >= 0) }); if (ready[1] && comFirst) later(go, 2000); }, rand(1500, 2600));
       return m => {
         if (m.t === 'aq') { m.c.forEach(i => { B[flip(i)] = { o: 1 }; }); ready[1] = true; if (ready[0] && comFirst) later(go, 2000); }
         else if (m.t === 'am') {
           const f = flip(m.f), t = flip(m.to); moves++;
-          if (!B[t]) { B[t] = B[f]; B[f] = null; B[t].moved = 1; later(go, rand(1500, 2400)); return; }
-          const res = A.fight(m.r, B[t].k), myKing = B[t].k === 'K' && res !== 'd', theirKing = m.r === 'K' && res !== 'a';
-          reply({ t: 'ar', f: m.f, to: m.to, res, mk: theirKing ? 1 : 0, ok: myKing ? 1 : 0 });
-          B[f].moved = 1; apply(f, t, res);
-          if (myKing || theirKing) { over = true; return; }
+          if (!B[t]) { B[t] = B[f]; B[f] = null; if (t === MY) { over = true; return; } later(go, rand(1500, 2400)); return; }
+          const res = A.fight(m.r, B[t].k);
+          reply({ t: 'ar', f: m.f, to: m.to, res });
+          B[f].k = m.r; apply(f, t, res);
+          if (res === 'a' && t === MY) over = true;
           later(go, rand(2000, 2800));
         }
-        else if (m.t === 'ar' && pend) { apply(pend.f, pend.t, m.res); pend = null; if (m.mk || m.ok) over = true; }
+        else if (m.t === 'ar' && pend) {
+          B[pend.t].k = A.guess(B[pend.f].k, m.res); apply(pend.f, pend.t, m.res);
+          if (m.res === 'a' && pend.t === OP) over = true; pend = null;
+        }
         else if (m.t === 'ag') over = true;
-        else if (m.t === 'az') { if (!over || !B._sent) { B._sent = 1; over = true; reply({ t: 'az', b: B.map((p, i) => p && p.o === 0 ? [i, p.k] : null).filter(Boolean) }); } }
+        else if (m.t === 'az') { if (!B._sent) { B._sent = 1; over = true; reply({ t: 'az', b: B.map((p, i) => p && p.o === 0 ? [i, p.k] : null).filter(Boolean) }); } }
       };
     }
   }
