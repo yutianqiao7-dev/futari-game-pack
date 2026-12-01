@@ -407,6 +407,123 @@ const Com = {
         }
         else if (m.t === 'sz') { over = true; sendZ(); }
       };
+    },
+
+    // --- かべ迷路バトル: 遠回りの迷路を作る。分かっている かべをさけて、いちばん近い道を進む ---
+    maze(start, reply, later) {
+      const M = Games.maze, walls = M.random(), known = new Set(), comFirst = !!start.flip;
+      let me = M.START, op = M.START, tC = 0, tP = 0, doneC = false, doneP = false, ready = [false, false], over = false, sentW = false;
+      function path() {            // 分かっている かべだけを避けた最短の道の、最初の1歩
+        const prev = new Map([[me, null]]), q = [me];
+        while (q.length) { const c = q.shift(); if (c === M.GOAL) break;
+          for (const d of shuffle([...'nsew'])) { const e = M.edge(c, d); if (!e || known.has(e)) continue; const n = M.step(c, d); if (!prev.has(n)) { prev.set(n, [c, d]); q.push(n); } } }
+        let c = M.GOAL, d = null; while (prev.get(c)) { [c, d] = [prev.get(c)[0], prev.get(c)[1]]; if (c === me) return d; }
+        return d;
+      }
+      function go() { if (over) return; const d = path(); if (d) reply({ t: 'zm', d }); }
+      function next() {
+        if ((doneC || doneP) && tC === tP) { over = true; return; }
+        if (tP > tC || (tP === tC && comFirst)) later(go, rand(1800, 2600));
+      }
+      later(() => { ready[0] = true; reply({ t: 'zr' }); if (ready[1] && comFirst) later(go, 2000); }, rand(1500, 2800));
+      return m => {
+        if (m.t === 'zr') { ready[1] = true; if (ready[0] && comFirst) later(go, 2000); }
+        else if (m.t === 'zx') {
+          if (m.ok) { me = M.step(me, m.d); if (m.g) { doneC = true; tC++; next(); } else later(go, rand(500, 900)); }
+          else { known.add(M.edge(me, m.d)); tC++; next(); }
+        }
+        else if (m.t === 'zm') {
+          const k = M.edge(op, m.d), ok = k && !walls.has(k); if (ok) op = M.step(op, m.d);
+          const g = ok && op === M.GOAL; reply({ t: 'zx', d: m.d, ok: ok ? 1 : 0, g: g ? 1 : 0 });
+          if (!ok || g) { tP++; if (g) doneP = true; next(); }
+        }
+        else if (m.t === 'zw') { over = true; if (!sentW) { sentW = true; reply({ t: 'zw', w: [...walls] }); } }
+      };
+    },
+
+    // --- うそつきダイス: 自分のサイコロと確率から、ありえそうなら上げ、むりそうならダウト ---
+    dice(start, reply, later) {
+      let n = [5, 5], mine = [], bid = null, bidder = -1, starter = start.flip ? 0 : 1, over = false;   // 0 = COM
+      const has = f => mine.filter(x => x === 1 || x === f).length;
+      const expect = f => has(f) + n[1] / 3;
+      let rolled = false, early = null;
+      function roll() { mine = Array.from({ length: n[0] }, () => 1 + Math.floor(Math.random() * 6)); bid = null; bidder = -1; rolled = true; if (starter === 0) later(think, rand(2200, 3200)); if (early) { const m = early; early = null; onMsg(m); } }
+      function think() {
+        if (over) return;
+        if (bid && bid.c > expect(bid.f) + 0.6 + Math.random() * 0.8) { reply({ t: 'dd' }); reply({ t: 'dv', d: mine }); return judgeLater(0); }
+        let best = null, bs = -9;
+        for (let f = 2; f <= 6; f++) for (let c = 1; c <= n[0] + n[1]; c++) {
+          if (bid && !(c > bid.c || (c === bid.c && f > bid.f))) continue;
+          const s = expect(f) - c + Math.random() * 0.6 + (has(f) > 0 ? 0.3 : -0.4); if (c > expect(f) + 1.5) break;
+          if (s > bs) { bs = s; best = { c, f }; } break;
+        }
+        if (!best) { reply({ t: 'dd' }); reply({ t: 'dv', d: mine }); return judgeLater(0); }
+        bid = best; bidder = 0; reply({ t: 'db', c: best.c, f: best.f });
+      }
+      let doubter = -1, opp = null;
+      function judgeLater(who) { doubter = who; tryJudge(); }
+      function tryJudge() {
+        if (doubter < 0 || !opp) return;
+        const cnt = [...mine, ...opp].filter(x => x === 1 || x === bid.f).length, ok = cnt >= bid.c, loser = ok ? doubter : bidder;
+        n[loser]--; starter = loser; doubter = -1; opp = null; rolled = false;
+        if (n[0] <= 0 || n[1] <= 0) { over = true; return; }
+        later(roll, 1500 + 2600 + 200);
+      }
+      later(roll, 900);
+      function onMsg(m) {
+        if (m.t === 'db' && !rolled) { early = m; return; }
+        if (m.t === 'db') { bid = { c: m.c, f: m.f }; bidder = 1; later(think, rand(1800, 3200)); }
+        else if (m.t === 'dd') { reply({ t: 'dv', d: mine }); judgeLater(1); }
+        else if (m.t === 'dv') { opp = m.d; tryJudge(); }
+      }
+      return onMsg;
+    },
+
+    // --- かくれ兵団: 強い駒で前に出て、相手の駒を攻める。王はなるべく動かさない ---
+    army(start, reply, later) {
+      const A = Games.army, W = A.W, H = A.H, C = W * H, comFirst = !!start.flip, flip = i => C - 1 - i;
+      const nb = i => { const x = i % W, y = Math.floor(i / W), o = []; if (x > 0) o.push(i - 1); if (x < W - 1) o.push(i + 1); if (y > 0) o.push(i - W); if (y < H - 1) o.push(i + W); return o; };
+      const B = new Array(C).fill(null);
+      // 王はうしろの列、罠は王のとなりに置きやすく
+      const back = shuffle([25, 26, 27, 28, 29]), kp = back[0]; B[kp] = { o: 0, k: 'K' };
+      const rest = shuffle([...Array(10).keys()].map(k => 20 + k).filter(i => i !== kp));
+      const tp = nb(kp).filter(i => i >= 20)[0]; B[tp] = { o: 0, k: 'T' };
+      let ks = shuffle(['G', 'C', 'S', 'S', 'P', 'N']); rest.filter(i => i !== tp).slice(0, 6).forEach(i => { B[i] = { o: 0, k: ks.pop() }; });
+      let ready = [false, false], over = false, pend = null, moves = 0;
+      function go() {
+        if (over) return; if (moves >= 120) { over = true; return; }
+        const opts = [];
+        B.forEach((p, i) => { if (!p || p.o !== 0 || p.k === 'T') return;
+          nb(i).forEach(j => { const q = B[j]; if (q && q.o === 0) return;
+            let s = Math.random() * 1.5;
+            if (q) { s += { G: 5, C: 4, S: 3, P: q.moved ? 0.5 : 2.5, N: 1, K: -6 }[p.k]; }
+            else {
+              const near = c => Math.min(99, ...B.map((q, k) => q && q.o === 1 ? Math.abs(k % W - c % W) + Math.abs(Math.floor(k / W) - Math.floor(c / W)) : 99));
+              s += (j < i ? 0.8 : j > i ? -0.6 : 0) + (near(i) - near(j)) * 1.4 + ({ K: -4, N: -0.5 }[p.k] || 0);   // 敵に近づく
+            }
+            opts.push({ f: i, t: j, s }); }); });
+        if (!opts.length) { reply({ t: 'ag' }); over = true; return; }
+        opts.sort((a, b) => b.s - a.s); const o = opts[0]; moves++;
+        if (!B[o.t]) { B[o.t] = B[o.f]; B[o.f] = null; reply({ t: 'am', f: o.f, to: o.t }); }
+        else { pend = o; reply({ t: 'am', f: o.f, to: o.t, r: B[o.f].k }); }
+      }
+      function apply(f, t, res) { if (res === 'a') { B[t] = B[f]; B[f] = null; } else if (res === 'd') B[f] = null; else { B[f] = null; B[t] = null; } }
+      later(() => { ready[0] = true; reply({ t: 'aq', c: B.map((p, i) => p && p.o === 0 ? i : -1).filter(i => i >= 0) }); if (ready[1] && comFirst) later(go, 2000); }, rand(1500, 2600));
+      return m => {
+        if (m.t === 'aq') { m.c.forEach(i => { B[flip(i)] = { o: 1 }; }); ready[1] = true; if (ready[0] && comFirst) later(go, 2000); }
+        else if (m.t === 'am') {
+          const f = flip(m.f), t = flip(m.to); moves++;
+          if (!B[t]) { B[t] = B[f]; B[f] = null; B[t].moved = 1; later(go, rand(1500, 2400)); return; }
+          const res = A.fight(m.r, B[t].k), myKing = B[t].k === 'K' && res !== 'd', theirKing = m.r === 'K' && res !== 'a';
+          reply({ t: 'ar', f: m.f, to: m.to, res, mk: theirKing ? 1 : 0, ok: myKing ? 1 : 0 });
+          B[f].moved = 1; apply(f, t, res);
+          if (myKing || theirKing) { over = true; return; }
+          later(go, rand(2000, 2800));
+        }
+        else if (m.t === 'ar' && pend) { apply(pend.f, pend.t, m.res); pend = null; if (m.mk || m.ok) over = true; }
+        else if (m.t === 'ag') over = true;
+        else if (m.t === 'az') { if (!over || !B._sent) { B._sent = 1; over = true; reply({ t: 'az', b: B.map((p, i) => p && p.o === 0 ? [i, p.k] : null).filter(Boolean) }); } }
+      };
     }
   }
 };

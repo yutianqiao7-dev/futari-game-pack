@@ -104,3 +104,11 @@ if os.path.exists(P('sub_items')):
         finish(pc, nm, 200, 0.03, nm == 'sb_splash')
 for k, pc in enumerate(split(matte(P('sub_rocks')), 3)):
     finish(pc, 'sb_rock%d' % k, 128, 0.04, True)
+
+# ---- 2026-12-01 追加(かべ迷路バトル・うそつきダイス・かくれ兵団) ----
+for k, pc in enumerate(split(matte(P('dice_faces')), 6)):
+    finish(pc, 'dc_%d' % (k + 1), 128, 0.03, True)
+for nm, pc in zip(['K', 'G', 'C', 'S', 'P', 'N', 'T', 'back'], split(matte(P('army_pieces')), 8, 5)):
+    finish(pc, 'ar_' + nm, 128, 0.03, True)
+Image.open(P('army_field')).convert('RGB').resize((600, 720), Image.LANCZOS).save(os.path.join(OUT, 'ar_field.png'))
+Image.open(P('maze_floor')).convert('RGB').resize((640, 640), Image.LANCZOS).save(os.path.join(OUT, 'mz_floor.png'))

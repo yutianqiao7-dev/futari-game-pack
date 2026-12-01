@@ -50,7 +50,7 @@ const ICONS = {
     <rect x="50" y="72" width="20" height="10" rx="3" fill="#5c677d"/></g>
     <path d="M92 20l10-10M96 30l14-6" stroke="#80ffdb" stroke-width="3.5" stroke-linecap="round"/></svg>`
 };
-['mines', 'auction', 'pong', 'paint', 'code', 'radar', 'sub'].forEach((k, i) => { ICONS[k] = `<svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="44" fill="#fff" opacity=".25"/><text x="60" y="76" text-anchor="middle" font-size="44" font-weight="900" fill="#fff">${'地オピ陣暗宝潜'[i]}</text></svg>`; });
+['mines', 'auction', 'pong', 'paint', 'code', 'radar', 'sub', 'maze', 'dice', 'army'].forEach((k, i) => { ICONS[k] = `<svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="44" fill="#fff" opacity=".25"/><text x="60" y="76" text-anchor="middle" font-size="44" font-weight="900" fill="#fff">${'地オピ陣暗宝潜迷ダ兵'[i]}</text></svg>`; });
 const META = [
   { id: 'hockey', title: 'エアホッケー', tag: '対戦', desc: 'はじいて、きめろ! 7点先取のスピード勝負', tune: 'hockey', c1: '#0ea5e9', c2: '#312e81' },
   { id: 'cards', title: 'エレメントデュエル', tag: '対戦', desc: '炎・水・草の読みあいカードバトル', tune: 'cards', c1: '#f97316', c2: '#7c2d12' },
@@ -60,6 +60,9 @@ const META = [
   { id: 'code', title: '暗号ブレイカー', tag: '対戦', desc: '4けたの暗号を ヒットとブローで推理しあう', tune: 'code', c1: '#64748b', c2: '#0f172a' },
   { id: 'radar', title: '宝さがしレーダー', tag: '対戦', desc: 'うめた宝を 歩数のヒントで掘りあてろ', tune: 'radar', c1: '#eab308', c2: '#713f12' },
   { id: 'sub', title: '潜水艦ステルス戦', tag: '対戦', desc: '見えない潜水艦を 推理してしずめろ!', tune: 'sub', c1: '#0e7490', c2: '#042f2e' },
+  { id: 'maze', title: 'かべ迷路バトル', tag: '対戦', desc: '見えない迷路を作りあい、先にぬけろ!', tune: 'maze', c1: '#16a34a', c2: '#14352a' },
+  { id: 'dice', title: 'うそつきダイス', tag: '対戦', desc: '見えるのは自分のサイコロだけ。宣言かダウトか', tune: 'dice', c1: '#dc2626', c2: '#3f0d0d' },
+  { id: 'army', title: 'かくれ兵団', tag: '対戦', desc: '正体のわからない駒どうしの いくさ', tune: 'army', c1: '#2563eb', c2: '#1c1917' },
   { id: 'mines', title: '地雷原しかけ合い', tag: '対戦', desc: '地雷をかくして、相手の盤を掘りあう', tune: 'mines', c1: '#65a30d', c2: '#1a2e05' },
   { id: 'auction', title: 'ひみつのオークション', tag: '対戦', desc: '相手の残金は見えない。お宝を競り落とせ', tune: 'auction', c1: '#d97706', c2: '#451a03' },
   { id: 'pong', title: 'かたむけピンポン', tag: '対戦', desc: 'スマホをかたむけて打ち返す! 7点先取', tune: 'pong', c1: '#2563eb', c2: '#0c1f4f' },

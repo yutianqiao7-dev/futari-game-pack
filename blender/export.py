@@ -77,6 +77,15 @@ def table_crop():
     return t
 
 
+def maze_icon():
+    from PIL import ImageDraw
+    t = load('mz_floor').resize((140, 140), Image.LANCZOS); d = ImageDraw.Draw(t)
+    for seg in [(20, 46, 70, 46), (70, 46, 70, 96), (96, 20, 96, 70), (46, 96, 120, 96), (20, 70, 46, 70)]:
+        d.line(seg, fill=(150, 95, 45, 255), width=8)
+    m = Image.new('L', t.size, 0); ImageDraw.Draw(m).rounded_rectangle((0, 0, 139, 139), 24, fill=255); t.putalpha(m)
+    return t
+
+
 total += icon('hockey', [(table_crop(), 150, (80, 80), 0), ('hockey_mallet_pink', 62, (104, 52), 0), ('hockey_puck', 34, (70, 84), 0), ('hockey_mallet_blue', 72, (60, 116), 0)])
 total += icon('cards', [(card_face('water'), 96, (46, 70), 0), (card_face('grass'), 96, (114, 70), 0), (card_face('fire'), 104, (80, 98), 0)])
 total += icon('sea', [('sea_ship4_h', 158, (80, 84), 28)])
@@ -89,4 +98,7 @@ total += icon('paint', [('pt_pink', 84, (108, 58), 0), ('pt_bomb', 60, (36, 50),
 total += icon('code', [('cd_vault', 132, (76, 76), 0), ('cd_red', 40, (124, 112), 0), ('cd_blue', 40, (136, 80), 0)])
 total += icon('radar', [('rd_hole', 96, (56, 108), 0), ('rd_chest_open', 104, (100, 70), 0), ('rd_shovel', 80, (40, 50), -10)])
 total += icon('sub', [('sb_splash', 80, (118, 46), 0), ('sb_sub', 150, (78, 96), -24), ('sb_torpedo', 70, (110, 40), -24)])
+total += icon('maze', [(maze_icon(), 140, (80, 80), 0), ('pt_blue', 64, (52, 108), 0)])
+total += icon('dice', [('dc_5', 74, (54, 60), -14), ('dc_1', 74, (108, 54), 12), ('dc_6', 80, (82, 110), 4)])
+total += icon('army', [('ar_back', 78, (112, 50), 0), ('ar_G', 84, (56, 64), 0), ('ar_K', 80, (96, 112), 0)])
 print('webp total %.0f KB in %s' % (total / 1024, DST))

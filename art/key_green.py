@@ -58,10 +58,10 @@ def finish(img, name, size=512, pad=0.03, square=False):
     print(name, out.size)
 
 
-def split(img, n):
+def split(img, n, grow=None):
     """1枚の中の物を n 個に切り分ける(近くの破片はまとめる)"""
     a = np.asarray(img.getchannel('A')) > 40
-    grown = ndimage.binary_dilation(a, iterations=max(6, img.width // 60))
+    grown = ndimage.binary_dilation(a, iterations=grow or max(6, img.width // 60))   # grow: 近くの破片をまとめる距離(物どうしが近い時は小さく)
     lab, k = ndimage.label(grown)
     sizes = ndimage.sum(a, lab, range(1, k + 1))
     keep = list(np.argsort(sizes)[::-1][:n] + 1)
