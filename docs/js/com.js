@@ -488,7 +488,8 @@ const Com = {
       const ks = shuffle(A.SET.slice()), cells = shuffle([...Array(10).keys()].map(k => 20 + k)).slice(0, ks.length);
       cells.forEach((i, n) => { B[i] = { o: 0, k: ks[n] }; });
       const back = cells.filter(i => i >= 25); B[back.length ? back[0] : cells[0]].king = 1;
-      let ready = [false, false], over = false, pend = null, moves = 0;
+      let ready = [false, false], over = false, pend = null, moves = 0, lastAtk = null;
+      const homeCell = () => A.HOME.find(c => !B[c]);
       const isEnemy = k => B[k] && B[k].o === 1;
       function go() {
         if (over) return; if (moves >= 120) { over = true; return; }
@@ -503,7 +504,7 @@ const Com = {
           nb(i).forEach(j => { const q = B[j]; if (q && q.o === 0) return;
             let s = Math.random() * 1.2;
             if (q) {
-              if (q.k) { const r = A.fight(p.k, q.k); s += r === 'a' ? 9 : r === 'd' ? -9 : (p.king ? -20 : 1.5); }
+              if (q.k) { const r = A.fight(p.k, q.k); s += r === 'a' ? 9 : r === 'd' ? -9 : (p.king ? -4 : 1.5); }
               else s += 1.2 + (!q.moved ? 1.5 : 0) + (p.seen ? 0.8 : 0);
               if (p.king && !q.k) s -= 7;                        // 王で 正体不明の駒は攻めない
               if (p.king && q.k && A.fight(p.k, q.k) !== 'a') s -= 20;
@@ -537,16 +538,19 @@ const Com = {
         else if (m.t === 'am') {
           const f = flip(m.f), t = flip(m.to); moves++;
           if (!B[t]) { B[t] = B[f]; B[f] = null; B[t].moved = 1; later(go, rand(1500, 2400)); return; }
-          const res = A.fight(m.r, B[t].k), kg = B[t].king && res !== 'd';
-          reply({ t: 'ar', f: m.f, to: m.to, res, kg: kg ? 1 : 0 });
-          B[f].k = m.r; B[f].moved = 1; apply(f, t, res);
+          const mine = B[t], res = A.fight(m.r, mine.k), kg = mine.king && res === 'a';
+          lastAtk = B[f]; B[f].k = m.r; B[f].moved = 1; apply(f, t, res);
+          let kh = -1; if (mine.king && res === 'b') { kh = homeCell(); if (kh === undefined) kh = t; B[kh] = mine; mine.seen = 1; over = false; }
+          reply({ t: 'ar', f: m.f, to: m.to, res, kg: kg ? 1 : 0, kh });
           if (kg) over = true;                         // 次の手は ko を受けとってから
         }
-        else if (m.t === 'ko') { if (m.a || m.d) over = true; if (!over) later(go, rand(1800, 2600)); }
+        else if (m.t === 'ko') { if (m.kh >= 0 && lastAtk) { lastAtk.king = 1; B[flip(m.kh)] = lastAtk; over = false; } if (m.a || m.d) over = true; if (!over) later(go, rand(1800, 2600)); }
         else if (m.t === 'ar' && pend) {
-          const att = B[pend.f], myKing = att.king && m.res !== 'a';
-          reply({ t: 'ko', a: myKing ? 1 : 0, d: m.kg ? 1 : 0 });
-          B[pend.t].k = A.guess(att.k, m.res); apply(pend.f, pend.t, m.res);
+          const att = B[pend.f], def = B[pend.t], myKing = att.king && m.res === 'd';
+          def.k = A.guess(att.k, m.res); apply(pend.f, pend.t, m.res);
+          if (m.kh >= 0) { def.king = 1; B[flip(m.kh)] = def; over = false; }
+          let kh = -1; if (att.king && m.res === 'b') { kh = homeCell(); if (kh === undefined) kh = pend.f; B[kh] = att; att.seen = 1; over = false; }
+          reply({ t: 'ko', a: myKing ? 1 : 0, d: m.kg ? 1 : 0, kh });
           if (myKing || m.kg) over = true; pend = null;
         }
         else if (m.t === 'ag') over = true;

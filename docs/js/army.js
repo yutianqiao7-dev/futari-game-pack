@@ -2,7 +2,7 @@
 // ===== かくれ兵団: 駒は 騎馬・弓・槍 の3しゅるい(三すくみ)。そのうち1つが「王」(自分でえらぶ)。相手の駒は 何の駒か見えない。
 //   騎馬は弓に勝つ / 弓は槍に勝つ / 槍は騎馬に勝つ / 同じなら相打ち。王も ふつうの駒と同じように戦う。
 //   ぶつかると 勝ち負けだけ知らされ、生きのこった駒は 相手にしゅるいがばれる(王かどうかは ばれない)。
-//   王が やられたら負け(相打ちでも)。両方の王が同時にやられたら ひきわけ =====
+//   王が やられたら負け。王が相打ちになったときは 王だけ生きのこって 自陣(下の2列の空きマス)にもどる(王だと ばれる) =====
 Games.army = {
   W: 5, H: 6, SET: ['H', 'H', 'H', 'B', 'B', 'B', 'L', 'L', 'L'],
   NAME: { H: '騎馬', B: '弓', L: '槍' },
@@ -14,7 +14,8 @@ Games.army = {
     const A = Games.army; if (res === 'b') return a; if (res === 'a') return A.WIN[a];
     return Object.keys(A.WIN).find(k => A.WIN[k] === a);
   },
-  // 戦いの流れ: 攻めた側 am{r} → 守った側 ar{res, kg:守った王がやられた} → 攻めた側 ko{a:攻めた王がやられた, d:守った王がやられた}
+  HOME: [27, 26, 28, 25, 29, 22, 21, 23, 20, 24],  // 相打ちの王が もどるマスの順番
+  // 戦いの流れ: 攻めた側 am{r} → 守った側 ar{res, kg:守った王がやられた, kh:守った王のもどり先} → 攻めた側 ko{a:攻めた王がやられた, d:守った王がやられた, kh:攻めた王のもどり先}
   //   守った側は ko を受けとるまで次の番に進まない(攻めた王がやられたかは 攻めた側しか知らないため)
   start(env) {
     const A = Games.army, W = A.W, H = A.H, C = W * H, myFirst = (env.slot === 0) !== env.flip, MAXT = 120;
@@ -26,7 +27,7 @@ Games.army = {
       <div class="ar-info"><span class="op"></span><span class="mid"></span><span class="me"></span></div>
       <div class="ar-stage"><div class="ar-field"></div><div class="ar-grid">${[...Array(C).keys()].map(i => `<i class="ar-c" data-i="${i}"></i>`).join('')}</div></div>
       <div class="ar-foot"></div>
-      <p class="ar-rule"><b class="h">騎馬</b> は <b class="b">弓</b> に勝つ ・ <b class="b">弓</b> は <b class="l">槍</b> に勝つ ・ <b class="l">槍</b> は <b class="h">騎馬</b> に勝つ ・ 同じなら相打ち<br>どれか1つが <b class="k">王</b>。王も同じように戦うが、やられたら負け(相打ちでも) ・ 生きのこった駒は しゅるいがばれる</p>
+      <p class="ar-rule"><b class="h">騎馬</b> は <b class="b">弓</b> に勝つ ・ <b class="b">弓</b> は <b class="l">槍</b> に勝つ ・ <b class="l">槍</b> は <b class="h">騎馬</b> に勝つ ・ 同じなら相打ち<br>どれか1つが <b class="k">王</b>。王も同じように戦い、やられたら負け ・ 王の相打ちは 王だけ自陣にもどる ・ 生きのこった駒は しゅるいがばれる</p>
     </div>`;
     const R = env.root, statusEl = $('.ar-status', R), grid = $('.ar-grid', R), foot = $('.ar-foot', R);
     const setStatus = (t, cls) => { statusEl.textContent = t; statusEl.className = 'ar-status ' + (cls || ''); };
@@ -38,7 +39,7 @@ Games.army = {
       const back = cells.filter(i => i >= 25); B[back.length ? back[0] : cells[0]].king = 1;   // おまかせの王は うしろの列に
     }
     randomSet();
-    let phase = 'set', myReady = false, oppCells = null, turn = '', sel = -1, memoOn = false, kingPick = false, pending = false, waitKo = false, over = false, moves = 0;
+    let lastAtk = null, phase = 'set', myReady = false, oppCells = null, turn = '', sel = -1, memoOn = false, kingPick = false, pending = false, waitKo = false, over = false, moves = 0;
     const deadOp = { H: 0, B: 0, L: 0 };
 
     function paint() {
@@ -142,6 +143,11 @@ Games.army = {
       if (!a) { finish('lose', '駒が ぜんぶ やられた…'); return true; }
       return false;
     }
+    const homeCell = () => A.HOME.find(c => !B[c]);
+    function kingBack(obj, at, enemy) {    // 相打ちの王を もどす。at = もどり先(自分の盤の向き)
+      if (enemy) { obj.king = 1; obj.memo = ''; deadOp[obj.k]--; } else obj.seen = 1;
+      B[at] = obj; Snd.play('ok'); UI.toast(enemy ? 'あいての王が 相打ち → 自陣にもどった!' : '王は 相打ち → 自陣にもどった');
+    }
     const vs = (x, y) => `${A.NAME[x]} 対 ${A.NAME[y]}`;
 
     paint(); setFoot(); setStatus('駒をならべて、王をえらぼう(下の2列)', 'hot');
@@ -154,22 +160,26 @@ Games.army = {
             B[t] = B[f]; B[f] = null; B[t].moved = 1; Snd.play('place'); paint();
             setStatus('あいてが駒を動かした'); setTurn('me'); return;
           }
-          const mine = B[t], res = A.fight(m.r, mine.k), kg = mine.king && res !== 'd';
-          env.send({ t: 'ar', f: m.f, to: m.to, res, kg: kg ? 1 : 0 });
-          B[f].k = m.r; B[f].moved = 1; apply(f, t, res); Snd.play(res === 'd' ? 'super' : 'dmg');
+          const mine = B[t], res = A.fight(m.r, mine.k), kg = mine.king && res === 'a';
+          lastAtk = B[f]; B[f].k = m.r; B[f].moved = 1; apply(f, t, res); Snd.play(res === 'd' ? 'super' : 'dmg');
+          let kh = -1; if (mine.king && res === 'b') { kh = homeCell(); if (kh === undefined) kh = t; kingBack(mine, kh, false); }
+          env.send({ t: 'ar', f: m.f, to: m.to, res, kg: kg ? 1 : 0, kh });
           setStatus(`攻められた! ${vs(m.r, mine.k)}${mine.king ? '(王)' : ''} → ${res === 'a' ? 'やられた…' : res === 'd' ? 'まもりきった!' : '相打ち'}`, res === 'd' ? 'good' : res === 'a' ? 'bad' : '');
           waitKo = true; paint();                  // 攻めた王がどうなったかの知らせ(ko)を待つ
         }
         else if (m.t === 'ko' && waitKo) {
           waitKo = false;
+          if (m.kh >= 0 && lastAtk) { kingBack(lastAtk, flip(m.kh), true); paint(); }
           if (!endCheck(!!m.d, !!m.a)) env.later(() => setTurn('me'), 1000);
         }
         else if (m.t === 'ar') {                   // 自分の こうげきの結果
           const f = m.f, t = m.to, att = B[f], k = att.k, dk = A.guess(k, m.res);
-          const myKing = att.king && m.res !== 'a';
-          env.send({ t: 'ko', a: myKing ? 1 : 0, d: m.kg ? 1 : 0 });
-          B[t].k = dk; if (m.kg) B[t].king = 1; apply(f, t, m.res); Snd.play(m.res === 'a' ? 'super' : 'dmg');
-          setStatus(`${vs(k, dk)}${m.kg ? '(王!)' : ''} → ${m.res === 'a' ? '勝った!' : m.res === 'd' ? '負けた…' : '相打ち'}`, m.res === 'a' ? 'good' : m.res === 'd' ? 'bad' : '');
+          const myKing = att.king && m.res === 'd', def = B[t];
+          def.k = dk; if (m.kg) def.king = 1; apply(f, t, m.res); Snd.play(m.res === 'a' ? 'super' : 'dmg');
+          if (m.kh >= 0) kingBack(def, flip(m.kh), true);
+          let kh = -1; if (att.king && m.res === 'b') { kh = homeCell(); if (kh === undefined) kh = f; kingBack(att, kh, false); }
+          env.send({ t: 'ko', a: myKing ? 1 : 0, d: m.kg ? 1 : 0, kh });
+          setStatus(`${vs(k, dk)}${m.kg || m.kh >= 0 ? '(王!)' : ''} → ${m.res === 'a' ? '勝った!' : m.res === 'd' ? '負けた…' : '相打ち'}`, m.res === 'a' ? 'good' : m.res === 'd' ? 'bad' : '');
           turn = 'op'; paint(); if (!endCheck(myKing, !!m.kg)) env.later(() => { if (turn === 'op' && !over) setStatus('あいての番…'); }, 1400);
         }
         else if (m.t === 'ag') finish('win', 'あいては動かせる駒がなくなった');
