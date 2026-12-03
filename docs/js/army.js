@@ -2,7 +2,7 @@
 // ===== かくれ兵団: 駒は 騎馬・弓・槍 の3しゅるい(三すくみ)。そのうち1つが「王」(自分でえらぶ)。相手の駒は 何の駒か見えない。
 //   騎馬は弓に勝つ / 弓は槍に勝つ / 槍は騎馬に勝つ / 同じなら相打ち。王も ふつうの駒と同じように戦う。
 //   ぶつかると 勝ち負けだけ知らされ、生きのこった駒は 相手にしゅるいがばれる(王かどうかは ばれない)。
-//   王が やられたら負け。王が相打ちになったときは 王だけ生きのこって 自陣(下の2列の空きマス)にもどる(王だと ばれる) =====
+//   相打ちのときは どちらの駒も生きのこって、それぞれの自陣(下の2列の空きマス)にもどる。王が やられたら負け =====
 Games.army = {
   W: 5, H: 6, SET: ['H', 'H', 'H', 'B', 'B', 'B', 'L', 'L', 'L'],
   NAME: { H: '騎馬', B: '弓', L: '槍' },
@@ -14,7 +14,7 @@ Games.army = {
     const A = Games.army; if (res === 'b') return a; if (res === 'a') return A.WIN[a];
     return Object.keys(A.WIN).find(k => A.WIN[k] === a);
   },
-  HOME: [27, 26, 28, 25, 29, 22, 21, 23, 20, 24],  // 相打ちの王が もどるマスの順番
+  HOME: [27, 26, 28, 25, 29, 22, 21, 23, 20, 24],  // 相打ちの駒が もどるマスの順番
   // 戦いの流れ: 攻めた側 am{r} → 守った側 ar{res, kg:守った王がやられた, kh:守った王のもどり先} → 攻めた側 ko{a:攻めた王がやられた, d:守った王がやられた, kh:攻めた王のもどり先}
   //   守った側は ko を受けとるまで次の番に進まない(攻めた王がやられたかは 攻めた側しか知らないため)
   start(env) {
@@ -27,7 +27,7 @@ Games.army = {
       <div class="ar-info"><span class="op"></span><span class="mid"></span><span class="me"></span></div>
       <div class="ar-stage"><div class="ar-field"></div><div class="ar-grid">${[...Array(C).keys()].map(i => `<i class="ar-c" data-i="${i}"></i>`).join('')}</div></div>
       <div class="ar-foot"></div>
-      <p class="ar-rule"><b class="h">騎馬</b> は <b class="b">弓</b> に勝つ ・ <b class="b">弓</b> は <b class="l">槍</b> に勝つ ・ <b class="l">槍</b> は <b class="h">騎馬</b> に勝つ ・ 同じなら相打ち<br>どれか1つが <b class="k">王</b>。王も同じように戦い、やられたら負け ・ 王の相打ちは 王だけ自陣にもどる ・ 生きのこった駒は しゅるいがばれる</p>
+      <p class="ar-rule"><b class="h">騎馬</b> は <b class="b">弓</b> に勝つ ・ <b class="b">弓</b> は <b class="l">槍</b> に勝つ ・ <b class="l">槍</b> は <b class="h">騎馬</b> に勝つ ・ 同じなら相打ち<br>どれか1つが <b class="k">王</b>。王も同じように戦い、やられたら負け ・ 相打ちは おたがい自陣にもどる ・ 戦った駒は しゅるいがばれる</p>
     </div>`;
     const R = env.root, statusEl = $('.ar-status', R), grid = $('.ar-grid', R), foot = $('.ar-foot', R);
     const setStatus = (t, cls) => { statusEl.textContent = t; statusEl.className = 'ar-status ' + (cls || ''); };
@@ -144,9 +144,9 @@ Games.army = {
       return false;
     }
     const homeCell = () => A.HOME.find(c => !B[c]);
-    function kingBack(obj, at, enemy) {    // 相打ちの王を もどす。at = もどり先(自分の盤の向き)
-      if (enemy) { obj.king = 1; obj.memo = ''; deadOp[obj.k]--; } else obj.seen = 1;
-      B[at] = obj; Snd.play('ok'); UI.toast(enemy ? 'あいての王が 相打ち → 自陣にもどった!' : '王は 相打ち → 自陣にもどった');
+    function kingBack(obj, at, enemy) {    // 相打ちの駒を 自陣にもどす。at = もどり先(自分の盤の向き)
+      if (enemy) { if (obj.memo !== '王?') obj.memo = ''; deadOp[obj.k]--; } else obj.seen = 1;
+      B[at] = obj; Snd.play('ok');
     }
     const vs = (x, y) => `${A.NAME[x]} 対 ${A.NAME[y]}`;
 
@@ -162,9 +162,9 @@ Games.army = {
           }
           const mine = B[t], res = A.fight(m.r, mine.k), kg = mine.king && res === 'a';
           lastAtk = B[f]; B[f].k = m.r; B[f].moved = 1; apply(f, t, res); Snd.play(res === 'd' ? 'super' : 'dmg');
-          let kh = -1; if (mine.king && res === 'b') { kh = homeCell(); if (kh === undefined) kh = t; kingBack(mine, kh, false); }
+          let kh = -1; if (res === 'b') { kh = homeCell(); if (kh === undefined) kh = t; kingBack(mine, kh, false); }
           env.send({ t: 'ar', f: m.f, to: m.to, res, kg: kg ? 1 : 0, kh });
-          setStatus(`攻められた! ${vs(m.r, mine.k)}${mine.king ? '(王)' : ''} → ${res === 'a' ? 'やられた…' : res === 'd' ? 'まもりきった!' : '相打ち'}`, res === 'd' ? 'good' : res === 'a' ? 'bad' : '');
+          setStatus(`攻められた! ${vs(m.r, mine.k)}${mine.king ? '(王)' : ''} → ${res === 'a' ? 'やられた…' : res === 'd' ? 'まもりきった!' : '相打ち → おたがい自陣へ'}`, res === 'd' ? 'good' : res === 'a' ? 'bad' : '');
           waitKo = true; paint();                  // 攻めた王がどうなったかの知らせ(ko)を待つ
         }
         else if (m.t === 'ko' && waitKo) {
@@ -177,9 +177,9 @@ Games.army = {
           const myKing = att.king && m.res === 'd', def = B[t];
           def.k = dk; if (m.kg) def.king = 1; apply(f, t, m.res); Snd.play(m.res === 'a' ? 'super' : 'dmg');
           if (m.kh >= 0) kingBack(def, flip(m.kh), true);
-          let kh = -1; if (att.king && m.res === 'b') { kh = homeCell(); if (kh === undefined) kh = f; kingBack(att, kh, false); }
+          let kh = -1; if (m.res === 'b') { kh = homeCell(); if (kh === undefined) kh = f; kingBack(att, kh, false); }
           env.send({ t: 'ko', a: myKing ? 1 : 0, d: m.kg ? 1 : 0, kh });
-          setStatus(`${vs(k, dk)}${m.kg || m.kh >= 0 ? '(王!)' : ''} → ${m.res === 'a' ? '勝った!' : m.res === 'd' ? '負けた…' : '相打ち'}`, m.res === 'a' ? 'good' : m.res === 'd' ? 'bad' : '');
+          setStatus(`${vs(k, dk)}${m.kg ? '(王!)' : ''} → ${m.res === 'a' ? '勝った!' : m.res === 'd' ? '負けた…' : '相打ち → おたがい自陣へ'}`, m.res === 'a' ? 'good' : m.res === 'd' ? 'bad' : '');
           turn = 'op'; paint(); if (!endCheck(myKing, !!m.kg)) env.later(() => { if (turn === 'op' && !over) setStatus('あいての番…'); }, 1400);
         }
         else if (m.t === 'ag') finish('win', 'あいては動かせる駒がなくなった');
