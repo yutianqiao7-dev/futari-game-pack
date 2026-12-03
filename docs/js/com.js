@@ -479,35 +479,38 @@ const Com = {
       return onMsg;
     },
 
-    // --- かくれ兵団: 王はうしろにかくして守る。正体がばれた相手の駒には 勝てる駒をぶつけ、動かない駒(王かも)をねらう ---
+    // --- かくれ兵団: 王(どれか1つ)はうしろにかくして守る。しゅるいがばれた相手には 勝てる駒をぶつけ、動かない駒(王かも)をねらう ---
     army(start, reply, later) {
       const A = Games.army, W = A.W, H = A.H, C = W * H, comFirst = !!start.flip, flip = i => C - 1 - i;
       const nb = i => { const x = i % W, y = Math.floor(i / W), o = []; if (x > 0) o.push(i - 1); if (x < W - 1) o.push(i + 1); if (y > 0) o.push(i - W); if (y < H - 1) o.push(i + W); return o; };
       const dist = (a, b) => Math.abs(a % W - b % W) + Math.abs(Math.floor(a / W) - Math.floor(b / W));
       const B = new Array(C).fill(null);
-      const kp = 25 + Math.floor(Math.random() * 5); B[kp] = { o: 0, k: 'K' };
-      const ks = shuffle(A.SET.filter(k => k !== 'K')); shuffle([...Array(10).keys()].map(k => 20 + k).filter(i => i !== kp)).forEach((i, n) => { B[i] = { o: 0, k: ks[n] }; });
+      const ks = shuffle(A.SET.slice()), cells = shuffle([...Array(10).keys()].map(k => 20 + k)).slice(0, ks.length);
+      cells.forEach((i, n) => { B[i] = { o: 0, k: ks[n] }; });
+      const back = cells.filter(i => i >= 25); B[back.length ? back[0] : cells[0]].king = 1;
       let ready = [false, false], over = false, pend = null, moves = 0;
       const isEnemy = k => B[k] && B[k].o === 1;
       function go() {
         if (over) return; if (moves >= 120) { over = true; return; }
-        const king = B.findIndex(p => p && p.o === 0 && p.k === 'K');
+        const king = B.findIndex(p => p && p.o === 0 && p.king);
         const nearKing = king >= 0 ? nb(king).filter(isEnemy) : [];
-        const hunt = B.map((q, k) => isEnemy(k) && !q.k && !q.moved ? k : -1).filter(k => k >= 0);   // 一度も動いていない正体不明の駒 = 王かも
+        const hunt = B.map((q, k) => isEnemy(k) && !q.moved ? k : -1).filter(k => k >= 0);   // 一度も動いていない駒 = 王かも
         const goal = hunt.length ? hunt : B.map((q, k) => isEnemy(k) ? k : -1).filter(k => k >= 0);
         const near = c => Math.min(99, ...goal.map(k => dist(k, c)));
         const opts = [];
         B.forEach((p, i) => { if (!p || p.o !== 0) return;
-          const threatNow = nb(i).some(k => isEnemy(k) && B[k].k && B[k].k !== 'K' && A.fight(B[k].k, p.k) === 'a');
-          nb(i).forEach(j => { const q = B[j]; if (q && q.o === 0) return; if (q && p.k === 'K') return;
+          const threatNow = nb(i).some(k => isEnemy(k) && B[k].k && A.fight(B[k].k, p.k) === 'a');
+          nb(i).forEach(j => { const q = B[j]; if (q && q.o === 0) return;
             let s = Math.random() * 1.2;
             if (q) {
-              if (q.k) { const r = A.fight(p.k, q.k); s += r === 'a' ? 9 + (q.k === 'K' ? 50 : 0) : r === 'd' ? -9 : 1.5; }
+              if (q.k) { const r = A.fight(p.k, q.k); s += r === 'a' ? 9 : r === 'd' ? -9 : (p.king ? -20 : 1.5); }
               else s += 1.2 + (!q.moved ? 1.5 : 0) + (p.seen ? 0.8 : 0);
+              if (p.king && !q.k) s -= 7;                        // 王で 正体不明の駒は攻めない
+              if (p.king && q.k && A.fight(p.k, q.k) !== 'a') s -= 20;
               if (nearKing.includes(j)) s += 5;
-            } else if (p.k === 'K') {
+            } else if (p.king) {
               s -= 3; const safe = !nb(j).some(k => isEnemy(k) && k !== i);
-              if (nearKing.length && safe) s += 8;
+              if ((nearKing.length || threatNow) && safe) s += 8;
               if (Math.floor(j / W) < 4) s -= 3;
             } else {
               s += (near(i) - near(j)) * 1.0;
@@ -515,7 +518,7 @@ const Com = {
                 if (e.k) { const r = A.fight(e.k, p.k); s += r === 'a' ? -6 : r === 'd' ? 2 : 0; } else if (p.seen) s -= 1.5; });
               if (threatNow) s += 5;
               if (king >= 0 && nearKing.length && dist(j, king) === 1) s += 3;
-              if (king >= 0 && dist(i, king) === 1 && moves < 30) s -= 0.8;   // はじめのうちは王のまわりの駒を残す
+              if (king >= 0 && dist(i, king) === 1 && moves < 30) s -= 0.8;
             }
             opts.push({ f: i, t: j, s }); }); });
         if (!opts.length) { reply({ t: 'ag' }); over = true; return; }
@@ -526,6 +529,7 @@ const Com = {
       function apply(f, t, res) {
         if (res === 'a') { B[t] = B[f]; B[f] = null; } else if (res === 'd') B[f] = null; else { B[f] = null; B[t] = null; }
         if (B[t] && B[t].o === 0) B[t].seen = 1;
+        if (!B.some(p => p && p.o === 0) || !B.some(p => p && p.o === 1)) over = true;
       }
       later(() => { ready[0] = true; reply({ t: 'aq', c: B.map((p, i) => p && p.o === 0 ? i : -1).filter(i => i >= 0) }); if (ready[1] && comFirst) later(go, 2000); }, rand(1500, 2600));
       return m => {
@@ -533,18 +537,20 @@ const Com = {
         else if (m.t === 'am') {
           const f = flip(m.f), t = flip(m.to); moves++;
           if (!B[t]) { B[t] = B[f]; B[f] = null; B[t].moved = 1; later(go, rand(1500, 2400)); return; }
-          const kg = B[t].k === 'K', res = A.fight(m.r, B[t].k);
+          const res = A.fight(m.r, B[t].k), kg = B[t].king && res !== 'd';
           reply({ t: 'ar', f: m.f, to: m.to, res, kg: kg ? 1 : 0 });
           B[f].k = m.r; B[f].moved = 1; apply(f, t, res);
-          if (kg) { over = true; return; }
-          later(go, rand(2000, 2800));
+          if (kg) over = true;                         // 次の手は ko を受けとってから
         }
+        else if (m.t === 'ko') { if (m.a || m.d) over = true; if (!over) later(go, rand(1800, 2600)); }
         else if (m.t === 'ar' && pend) {
-          B[pend.t].k = m.kg ? 'K' : A.guess(B[pend.f].k, m.res); apply(pend.f, pend.t, m.res);
-          if (m.kg) over = true; pend = null;
+          const att = B[pend.f], myKing = att.king && m.res !== 'a';
+          reply({ t: 'ko', a: myKing ? 1 : 0, d: m.kg ? 1 : 0 });
+          B[pend.t].k = A.guess(att.k, m.res); apply(pend.f, pend.t, m.res);
+          if (myKing || m.kg) over = true; pend = null;
         }
         else if (m.t === 'ag') over = true;
-        else if (m.t === 'az') { if (!B._sent) { B._sent = 1; over = true; reply({ t: 'az', b: B.map((p, i) => p && p.o === 0 ? [i, p.k] : null).filter(Boolean) }); } }
+        else if (m.t === 'az') { if (!B._sent) { B._sent = 1; over = true; reply({ t: 'az', b: B.map((p, i) => p && p.o === 0 ? [i, p.k, p.king ? 1 : 0] : null).filter(Boolean) }); } }
       };
     }
   }
