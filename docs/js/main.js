@@ -62,7 +62,7 @@ const META = [
   { id: 'sub', title: '潜水艦ステルス戦', tag: '対戦', desc: '見えない潜水艦を 推理してしずめろ!', tune: 'sub', c1: '#0e7490', c2: '#042f2e' },
   { id: 'maze', title: 'かべ迷路バトル', tag: '対戦', desc: '見えない迷路を作りあい、先にぬけろ!', tune: 'maze', c1: '#16a34a', c2: '#14352a' },
   { id: 'dice', title: 'うそつきダイス', tag: '対戦', desc: '見えるのは自分のサイコロだけ。宣言かダウトか', tune: 'dice', c1: '#dc2626', c2: '#3f0d0d' },
-  { id: 'army', title: 'かくれ兵団', tag: '対戦', desc: '騎馬・弓・槍の三すくみ。どれが王かを見やぶれ', tune: 'army', c1: '#2563eb', c2: '#1c1917' },
+  { id: 'army', title: 'かくれ兵団', tag: '対戦', desc: '騎馬・弓・槍の隊列で 正体をかくして攻め合う', tune: 'army', c1: '#2563eb', c2: '#1c1917' },
   { id: 'mines', title: '地雷原しかけ合い', tag: '対戦', desc: '地雷をかくして、相手の盤を掘りあう', tune: 'mines', c1: '#65a30d', c2: '#1a2e05' },
   { id: 'auction', title: 'ひみつのオークション', tag: '対戦', desc: '相手の残金は見えない。お宝を競り落とせ', tune: 'auction', c1: '#d97706', c2: '#451a03' },
   { id: 'pong', title: 'かたむけピンポン', tag: '対戦', desc: 'スマホをかたむけて打ち返す! 7点先取', tune: 'pong', c1: '#2563eb', c2: '#0c1f4f' },

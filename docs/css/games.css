@@ -622,3 +622,27 @@
 .ar-c u{right:1px;top:0;font-size:11px;text-decoration:none;filter:drop-shadow(0 1px 1px #000)}
 .ar-info .h,.ar-rule .h{color:#ffb86b}.ar-info .b,.ar-rule .b{color:#9be7ff}.ar-info .l,.ar-rule .l{color:#b6f09c}.ar-info .k,.ar-rule .k{color:#ffd166}
 .ar-rule b{font-weight:900}
+/* かくれ兵団: 隊列バトル版 */
+.ar2{gap:5px}
+.ar-field2{width:min(92vw,360px);display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 6px;border-radius:16px;background:linear-gradient(rgba(0,0,0,.25),rgba(0,0,0,.25)),url(../img/ar_field.webp) center/cover,#5c6b3a;box-shadow:0 10px 24px rgba(0,0,0,.55),0 0 0 4px #6b5a3a}
+.ar-side{width:100%;height:min(24vh,230px);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:3px}
+.ar-side .ar-c{border:0;border-radius:10px;background:rgba(0,0,0,.18)}
+.ar-side .ar-c.front{background:rgba(255,255,255,.12)}
+.ar-side.op .ar-c.front{box-shadow:inset 0 -3px 0 rgba(255,120,150,.6)}
+.ar-side.me .ar-c.front{box-shadow:inset 0 3px 0 rgba(126,232,250,.6)}
+.ar-side .ar-c img{left:50%;top:4%;width:auto;height:92%;max-width:92%;aspect-ratio:1;transform:translateX(-50%)}
+.ar-side .ar-c img.crown{left:8%;top:-2%;height:44%;transform:none}
+.ar-side .ar-c s{left:50%;top:4%;width:auto;height:92%;aspect-ratio:1;transform:translateX(-50%)}
+.ar-side .ar-c.can{background:rgba(141,255,176,.22);box-shadow:inset 0 0 0 2px #8dffb0;animation:blink .8s infinite alternate}
+.ar-side .ar-c.atk{animation:blink .6s infinite alternate}
+.ar-duel{width:100%;height:min(9vh,70px);display:flex;align-items:center;justify-content:center;gap:10px;position:relative;opacity:.35}
+.ar-duel.show{opacity:1;animation:pop .35s cubic-bezier(.2,1.6,.4,1)}
+.ar-dm,.ar-do{position:relative;height:100%;aspect-ratio:1}
+.ar-dm img,.ar-do img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 3px 3px rgba(0,0,0,.6))}
+.ar-dm img.crown{inset:auto;left:-10%;top:-12%;width:48%;height:48%}
+.ar-dm.lose,.ar-do.lose{filter:grayscale(1) brightness(.55);transform:scale(.85)}
+.ar-dm.win,.ar-do.win{transform:scale(1.12)}
+.ar-do img{filter:drop-shadow(0 0 4px #ff3b6b) drop-shadow(0 3px 3px rgba(0,0,0,.6))}
+.ar-vs{font-size:20px;font-weight:900;color:#ffd166;text-shadow:0 2px 3px #000}
+.ar-dr{position:absolute;left:0;right:0;bottom:-4px;margin:0;text-align:center;font-size:11px;font-weight:900;text-shadow:0 1px 2px #000}
+.ar-dr.good{color:#8dffb0}.ar-dr.bad{color:#ff8fa8}

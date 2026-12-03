@@ -479,82 +479,58 @@ const Com = {
       return onMsg;
     },
 
-    // --- かくれ兵団: 王(どれか1つ)はうしろにかくして守る。しゅるいがばれた相手には 勝てる駒をぶつけ、動かない駒(王かも)をねらう ---
+    // --- かくれ兵団(隊列バトル): 王はうしろの行にかくす。しゅるいが分かった相手の先頭には 勝てる駒をぶつける ---
     army(start, reply, later) {
-      const A = Games.army, W = A.W, H = A.H, C = W * H, comFirst = !!start.flip, flip = i => C - 1 - i;
-      const nb = i => { const x = i % W, y = Math.floor(i / W), o = []; if (x > 0) o.push(i - 1); if (x < W - 1) o.push(i + 1); if (y > 0) o.push(i - W); if (y < H - 1) o.push(i + W); return o; };
-      const dist = (a, b) => Math.abs(a % W - b % W) + Math.abs(Math.floor(a / W) - Math.floor(b / W));
-      const B = new Array(C).fill(null);
-      const ks = shuffle(A.SET.slice()), cells = shuffle([...Array(10).keys()].map(k => 20 + k)).slice(0, ks.length);
-      cells.forEach((i, n) => { B[i] = { o: 0, k: ks[n] }; });
-      const back = cells.filter(i => i >= 25); B[back.length ? back[0] : cells[0]].king = 1;
-      let ready = [false, false], over = false, pend = null, moves = 0, lastAtk = null;
-      const homeCell = () => A.HOME.find(c => !B[c]);
-      const isEnemy = k => B[k] && B[k].o === 1;
+      const A = Games.army, comFirst = !!start.flip;
+      const ks = shuffle(A.SET.slice()), S = ks.map(k => ({ k })); S[6 + Math.floor(Math.random() * 3)].king = 1;
+      const me = [0, 1, 2].map(c => [S[c], S[3 + c], S[6 + c]]), op = [0, 1, 2].map(() => [0, 1, 2].map(() => ({ k: null })));
+      let ready = [false, false], over = false, pend = null, moves = 0;
+      const left = { H: 3, B: 3, L: 3 };   // 相手ののこり(ばれていない駒の しゅるいの見当に使う)
       function go() {
-        if (over) return; if (moves >= 120) { over = true; return; }
-        const king = B.findIndex(p => p && p.o === 0 && p.king);
-        const nearKing = king >= 0 ? nb(king).filter(isEnemy) : [];
-        const hunt = B.map((q, k) => isEnemy(k) && !q.moved ? k : -1).filter(k => k >= 0);   // 一度も動いていない駒 = 王かも
-        const goal = hunt.length ? hunt : B.map((q, k) => isEnemy(k) ? k : -1).filter(k => k >= 0);
-        const near = c => Math.min(99, ...goal.map(k => dist(k, c)));
+        if (over || moves >= A.MAXT) { over = true; return; }
+        // 正体不明の相手の駒の しゅるいの見こみ(のこり数から)
+        const known = { H: 0, B: 0, L: 0 }; op.flat().forEach(q => { if (q.k) known[q.k]++; });
+        const unk = { H: Math.max(0, left.H - known.H), B: Math.max(0, left.B - known.B), L: Math.max(0, left.L - known.L) };
+        const tot = unk.H + unk.B + unk.L || 1;
         const opts = [];
-        B.forEach((p, i) => { if (!p || p.o !== 0) return;
-          const threatNow = nb(i).some(k => isEnemy(k) && B[k].k && A.fight(B[k].k, p.k) === 'a');
-          nb(i).forEach(j => { const q = B[j]; if (q && q.o === 0) return;
-            let s = Math.random() * 1.2;
-            if (q) {
-              if (q.k) { const r = A.fight(p.k, q.k); s += r === 'a' ? 9 : r === 'd' ? -9 : 0.5; }
-              else s += 1.2 + (!q.moved ? 1.5 : 0) + (p.seen ? 0.8 : 0);
-              if (p.king && !q.k) s -= 7;                        // 王で 正体不明の駒は攻めない
-              if (p.king && q.k && A.fight(p.k, q.k) !== 'a') s -= 20;
-              if (nearKing.includes(j)) s += 5;
-            } else if (p.king) {
-              s -= 3; const safe = !nb(j).some(k => isEnemy(k) && k !== i);
-              if ((nearKing.length || threatNow) && safe) s += 8;
-              if (Math.floor(j / W) < 4) s -= 3;
-            } else {
-              s += (near(i) - near(j)) * 1.0;
-              nb(j).forEach(k => { const e = B[k]; if (!e || e.o !== 1 || k === i) return;
-                if (e.k) { const r = A.fight(e.k, p.k); s += r === 'a' ? -6 : r === 'd' ? 2 : 0; } else if (p.seen) s -= 1.5; });
-              if (threatNow) s += 5;
-              if (king >= 0 && nearKing.length && dist(j, king) === 1) s += 3;
-              if (king >= 0 && dist(i, king) === 1 && moves < 30) s -= 0.8;
+        for (let c = 0; c < 3; c++) { const p = me[c][0]; if (!p) continue;
+          for (let e = 0; e < 3; e++) { const q = op[e][0]; if (!q) continue;
+            let s = Math.random() * 0.8;
+            if (q.k) { const r = A.fight(p.k, q.k); s += r === 'a' ? 10 + (q.king ? 50 : 0) : r === 'd' ? -10 : 0.5; if (p.king && r === 'd') s -= 30; }
+            else {
+              const win = unk[A.WIN[p.k]] / tot, lose = unk[Object.keys(A.WIN).find(k => A.WIN[k] === p.k)] / tot;
+              s += (win - lose) * 8 + (p.seen ? 1 : 0) + (q.king ? 3 : 0);
+              if (p.king) s -= 8 + lose * 30;
             }
-            opts.push({ f: i, t: j, s }); }); });
-        if (!opts.length) { reply({ t: 'ag' }); over = true; return; }
+            opts.push({ c, e, s }); } }
+        if (!opts.length) { over = true; return; }
         opts.sort((a, b) => b.s - a.s); const o = opts[0]; moves++;
-        if (!B[o.t]) { B[o.t] = B[o.f]; B[o.f] = null; reply({ t: 'am', f: o.f, to: o.t }); }
-        else { pend = o; reply({ t: 'am', f: o.f, to: o.t, r: B[o.f].k }); }
+        pend = o; reply({ t: 'am', c: o.c, e: o.e, r: me[o.c][0].k });
       }
-      function apply(f, t, res) {
-        if (res === 'a') { B[t] = B[f]; B[f] = null; } else if (res === 'd') B[f] = null; else { B[f] = null; B[t] = null; }
-        if (B[t] && B[t].o === 0) B[t].seen = 1;
-        if (!B.some(p => p && p.o === 0) || !B.some(p => p && p.o === 1)) over = true;
+      function done(res, att, def) {
+        [att, def].forEach(p => { if (me.some(col => col.includes(p))) p.seen = 1; });
+        if (!me.flat().length || !op.flat().length) over = true;
       }
-      later(() => { ready[0] = true; reply({ t: 'aq', c: B.map((p, i) => p && p.o === 0 ? i : -1).filter(i => i >= 0) }); if (ready[1] && comFirst) later(go, 2000); }, rand(1500, 2600));
+      later(() => { ready[0] = true; reply({ t: 'aq' }); if (ready[1] && comFirst) later(go, 2000); }, rand(1500, 2600));
       return m => {
-        if (m.t === 'aq') { m.c.forEach(i => { B[flip(i)] = { o: 1 }; }); ready[1] = true; if (ready[0] && comFirst) later(go, 2000); }
+        if (m.t === 'aq') { ready[1] = true; if (ready[0] && comFirst) later(go, 2000); }
         else if (m.t === 'am') {
-          const f = flip(m.f), t = flip(m.to); moves++;
-          if (!B[t]) { B[t] = B[f]; B[f] = null; B[t].moved = 1; later(go, rand(1500, 2400)); return; }
-          const mine = B[t], res = A.fight(m.r, mine.k), kg = mine.king && res === 'a';
-          lastAtk = B[f]; B[f].k = m.r; B[f].moved = 1; apply(f, t, res);
-          let kh = -1; if (res === 'b') { kh = homeCell(); if (kh === undefined) kh = t; B[kh] = mine; mine.seen = 1; over = false; }
-          reply({ t: 'ar', f: m.f, to: m.to, res, kg: kg ? 1 : 0, kh });
+          const ac = 2 - m.c, dc = 2 - m.e, att = op[ac][0], def = me[dc][0]; moves++;
+          att.k = m.r; const res = A.fight(m.r, def.k), kg = def.king && res === 'a';
+          reply({ t: 'ar', res, kg: kg ? 1 : 0 });
+          if (res === 'd') left[m.r]--;
+          A.clash(op[ac], me[dc], res); done(res, att, def);
           if (kg) over = true;                         // 次の手は ko を受けとってから
         }
-        else if (m.t === 'ko') { if (m.kh >= 0 && lastAtk) { B[flip(m.kh)] = lastAtk; over = false; } if (m.a || m.d) over = true; if (!over) later(go, rand(1800, 2600)); }
+        else if (m.t === 'ko') { if (m.a) { over = true; return; } if (!over) later(go, rand(1800, 2600)); }
         else if (m.t === 'ar' && pend) {
-          const att = B[pend.f], def = B[pend.t], myKing = att.king && m.res === 'd';
-          def.k = A.guess(att.k, m.res); apply(pend.f, pend.t, m.res);
-          if (m.kh >= 0) { B[flip(m.kh)] = def; over = false; }
-          let kh = -1; if (m.res === 'b') { kh = homeCell(); if (kh === undefined) kh = pend.f; B[kh] = att; att.seen = 1; over = false; }
-          reply({ t: 'ko', a: myKing ? 1 : 0, d: m.kg ? 1 : 0, kh });
+          const att = me[pend.c][0], def = op[pend.e][0], dk = A.guess(att.k, m.res), myKing = att.king && m.res === 'd';
+          reply({ t: 'ko', a: myKing ? 1 : 0 });
+          def.k = dk; if (m.kg) def.king = 1; if (m.res === 'a') left[dk]--;
+          A.clash(me[pend.c], op[pend.e], m.res); done(m.res, att, def);
           if (myKing || m.kg) over = true; pend = null;
         }
-        else if (m.t === 'ag') over = true;
-        else if (m.t === 'az') { if (!B._sent) { B._sent = 1; over = true; reply({ t: 'az', b: B.map((p, i) => p && p.o === 0 ? [i, p.k, p.king ? 1 : 0] : null).filter(Boolean) }); } }
+        else if (m.t === 'az') { if (!me._sent) { me._sent = 1; over = true; reply({ t: 'az', b: me.map(col => col.map(p => [p.k, p.king ? 1 : 0])) }); } }
       };
     }
   }
